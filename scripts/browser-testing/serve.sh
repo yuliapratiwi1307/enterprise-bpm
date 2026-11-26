@@ -3,22 +3,22 @@
 set -eu
 
 project_root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-php_binary="/Users/bayusuwardani/Library/Application Support/Herd/bin/php85"
+php_binary="$(/opt/homebrew/bin/php -r 'echo PHP_BINARY;')"
 serve_php="${project_root}/scripts/browser-testing/serve.php"
-herd_ini_directory="${HOME}/Library/Application Support/Herd/config/php/85"
+php_conf_directory="/opt/homebrew/etc/php/8.5/conf.d"
 upload_ini_directory="${project_root}/scripts/browser-testing/php-ini"
 runtime_directory="${project_root}/storage/framework/browser-testing/launcher"
 pid_file="${runtime_directory}/server.pid"
 log_file="${runtime_directory}/server.log"
 lock_directory="${runtime_directory}/control.lock"
 
-if [ ! -x "$php_binary" ] || [ ! -d "$herd_ini_directory" ] || [ ! -f "$upload_ini_directory/99-upload-limits.ini" ]; then
+if [ ! -x "$php_binary" ] || [ ! -d "$php_conf_directory" ] || [ ! -f "$upload_ini_directory/99-upload-limits.ini" ]; then
     printf '%s\n' 'Browser testing PHP runtime configuration is incomplete.' >&2
     exit 1
 fi
 
-export HERD_PHP_85_INI_SCAN_DIR="${herd_ini_directory}:${upload_ini_directory}"
-export PHP_INI_SCAN_DIR="${HERD_PHP_85_INI_SCAN_DIR}"
+export BROWSER_TESTING_PHP_INI_SCAN_DIR="${php_conf_directory}:${upload_ini_directory}"
+export PHP_INI_SCAN_DIR="${BROWSER_TESTING_PHP_INI_SCAN_DIR}"
 
 command_name=${1:-start}
 if [ "$#" -gt 0 ]; then

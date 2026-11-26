@@ -57,6 +57,9 @@ class AppServiceProvider extends ServiceProvider
                 'canAccessProd04' => $canAccessProd04,
                 'canAccessProd04Admin' => $user !== null && $roles->has($user, 'ADMIN_BPM'),
                 'canAccessProd05' => $canAccessProd05,
+                'prod03RecentNotifications' => $user !== null && ($isMarketing || $isDesigner)
+                    ? $user->notifications()->latest()->limit(5)->get()
+                    : collect(),
                 'prod03UnreadNotificationCount' => $user !== null && ($isMarketing || $isDesigner)
                     ? $user->unreadNotifications()->count()
                     : 0,

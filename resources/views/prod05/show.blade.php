@@ -2,8 +2,8 @@
 
 @section('title', 'Detail Validasi Brief · Enterprise BPM')
 @section('eyebrow', 'Production · PROD-05')
-@section('page-title', $validation->briefVersion->document_number · 'Rev.' . str_pad((string) $validation->briefVersion->revision, 2, '0', STR_PAD_LEFT))
-@section('page-description', $validation->briefVersion->marketingBrief->clientBrief->request_number · ' · validasi Tahap 5')
+@section('page-title', $validation->briefVersion->document_number . ' · Rev.' . str_pad((string) $validation->briefVersion->revision, 2, '0', STR_PAD_LEFT))
+@section('page-description', $validation->briefVersion->marketingBrief->clientBrief->request_number . ' · validasi Tahap 5')
 
 @section('content')
     <div class="stack">
@@ -117,7 +117,7 @@
                         <tr><th>Aktivitas</th><th>Tipe</th><th>Kontrol</th><th>Alasan hold</th><th>Diminta</th><th>Dilepas</th></tr>
                     </thead>
                     <tbody>
-                    @foreach ($validation->activityControls as $control)
+                    @forelse ($validation->activityControls as $control)
                         <tr>
                             <td>{{ $control->activity_key }}</td>
                             <td>{{ $control->activity_type }}</td>
@@ -128,7 +128,7 @@
                         </tr>
                     @empty
                         <tr><td colspan="6"><div class="empty-state"><h3>Belum ada kontrol aktivitas</h3><p>Kontrol aktivitas dibuat saat klasifikasi CRITICAL atau penangguhan aktivitas tertentu.</p></div></td></tr>
-                    @endforeach
+                    @endforelse
                     </tbody>
                 </table>
             </div>
@@ -142,7 +142,7 @@
                         <tr><th>Revisi</th><th>Direkomendasikan oleh</th><th>Rekomendasi</th><th>Dikonfirmasi</th><th>Klasifikasi akhir</th><th>Waktu</th></tr>
                     </thead>
                     <tbody>
-                    @foreach ($validation->revisionClassifications as $classification)
+                    @forelse ($validation->revisionClassifications as $classification)
                         <tr>
                             <td>{{ $classification->revision }}</td>
                             <td>{{ $classification->recommendedBy->name }}</td>
@@ -153,7 +153,7 @@
                         </tr>
                     @empty
                         <tr><td colspan="6"><div class="empty-state"><h3>Belum ada klasifikasi</h3><p>Klasifikasi dampak dibuat oleh Asst Manager Produksi.</p></div></td></tr>
-                    @endforeach
+                    @endforelse
                     </tbody>
                 </table>
             </div>

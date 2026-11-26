@@ -241,3 +241,166 @@
 @media(max-width:680px){.ui02-welcome{min-height:auto;padding:25px 21px}.ui02-welcome-graphic{display:none}.ui02-cards{grid-template-columns:1fr}.ui02-work-card{min-height:145px}.ui02-panel{padding:20px}.ui02-section-heading h2{font-size:18px}}
 /* ===== End UI-02 ===== */
 
+
+/* SJR JOB WORKSPACE FINAL WIDTH AND TITLE FIX */
+
+/* Hilangkan judul topbar hanya pada halaman Job Workspace */
+/* Gunakan seluruh ruang konten yang tersedia */
+.page-content:has(.sjr-v3-heading) {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 24px clamp(16px, 2vw, 32px) 48px !important;
+}
+
+@media (max-width: 680px) {
+    .page-content:has(.sjr-v3-heading) {
+        padding: 16px 12px 32px !important;
+    }
+}
+
+
+
+/* SJR CONTENT HEADING ONLY FIX */
+
+/* Header utama tetap terlihat */
+.topbar-title {
+    display: revert !important;
+}
+
+/* Hilangkan judul pada area konten Job Workspace saja */
+.page-content:has(.sjr-v3-heading) .sjr-v3-heading {
+    display: none !important;
+}
+
+
+/* APP_DASHBOARD_NOTIFICATION_V1 */
+.topbar { position:relative; }
+.app-notification {
+    position:relative;
+    flex:none;
+    margin-left:auto;
+    z-index:30;
+}
+.app-notification > summary {
+    position:relative;
+    display:grid;
+    place-items:center;
+    width:42px;
+    height:42px;
+    border:1px solid #dce5f2;
+    border-radius:12px;
+    background:#fff;
+    color:#36577f;
+    cursor:pointer;
+    list-style:none;
+}
+.app-notification > summary::-webkit-details-marker { display:none; }
+.app-notification > summary svg { width:21px;height:21px; }
+.app-notification > summary:hover { background:#f3f7ff; }
+.app-notification-count {
+    position:absolute;
+    top:-6px;
+    right:-6px;
+    min-width:19px;
+    height:19px;
+    padding:0 5px;
+    display:grid;
+    place-items:center;
+    border:2px solid #fff;
+    border-radius:20px;
+    background:#e34d59;
+    color:#fff;
+    font-size:10px;
+    font-weight:800;
+}
+.app-notification-panel {
+    position:absolute;
+    top:calc(100% + 12px);
+    right:-12px;
+    width:min(370px, calc(100vw - 30px));
+    background:#fff;
+    border:1px solid #e1e8f2;
+    border-radius:14px;
+    box-shadow:0 16px 45px rgba(22,42,72,.16);
+    overflow:hidden;
+}
+.app-notification-heading {
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    padding:16px;
+    border-bottom:1px solid #edf1f7;
+}
+.app-notification-heading strong,
+.app-notification-heading small {
+    display:block;
+}
+.app-notification-heading strong { font-size:14px;color:#172b49; }
+.app-notification-heading small { margin-top:4px;font-size:11px;color:#7889a1; }
+.app-notification-heading > span { font-size:20px;color:#4777ba; }
+.app-notification-list { max-height:350px;overflow-y:auto; }
+.app-notification-item {
+    display:flex;
+    gap:10px;
+    padding:13px 15px;
+    border-bottom:1px solid #edf1f7;
+}
+.app-notification-item.is-unread { background:#f4f8ff; }
+.app-notification-dot {
+    flex:none;
+    width:8px;
+    height:8px;
+    margin-top:5px;
+    border-radius:50%;
+    background:transparent;
+}
+.app-notification-item.is-unread .app-notification-dot {
+    background:#3479e5;
+}
+.app-notification-body { min-width:0;flex:1; }
+.app-notification-body strong {
+    display:block;
+    color:#253b5b;
+    font-size:12px;
+}
+.app-notification-body p {
+    margin:4px 0;
+    color:#64758e;
+    font-size:11px;
+    line-height:1.5;
+    overflow-wrap:anywhere;
+}
+.app-notification-body small { color:#8a98aa;font-size:10px; }
+.app-notification-body form { margin-top:7px; }
+.app-notification-body button {
+    border:0;
+    padding:0;
+    background:transparent;
+    color:#2566c7;
+    font-size:11px;
+    font-weight:700;
+    cursor:pointer;
+}
+.app-notification-empty {
+    padding:28px 15px;
+    text-align:center;
+}
+.app-notification-empty strong,
+.app-notification-empty small { display:block; }
+.app-notification-empty strong { font-size:12px;color:#344b6b; }
+.app-notification-empty small { margin-top:5px;font-size:11px;color:#8492a5; }
+.app-notification-all {
+    display:flex;
+    justify-content:space-between;
+    padding:13px 16px;
+    border-top:1px solid #edf1f7;
+    color:#2866bd;
+    font-size:11px;
+    font-weight:750;
+    text-decoration:none;
+}
+.app-notification-all:hover { background:#f5f8fd; }
+@media(max-width:680px) {
+    .app-notification-panel { right:-65px; }
+}

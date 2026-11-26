@@ -105,9 +105,17 @@ abstract class TestCase extends BaseTestCase
 
     private function applyPendingTestMigrations(Application $app): void
     {
-        if ($app->environment('testing')) {
-            $app->make(Migrator::class)->run(database_path('migrations'));
+        if (! $app->environment('testing')) {
+            return;
         }
+
+        $repository = $app->make('migration.repository');
+
+        if (! $repository->repositoryExists()) {
+            $repository->createRepository();
+        }
+
+        $app->make(Migrator::class)->run(database_path('migrations'));
     }
 
     /**

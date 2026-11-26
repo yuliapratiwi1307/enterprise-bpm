@@ -175,3 +175,221 @@ body:has(.sms-header-v1) .sidebar.sms-sidebar-collapsed + .workspace { width:100
 }
 
 /* SMS_HEADER_V3_END */
+
+
+
+/* NOTIFICATION DROPDOWN - scoped component */
+.sms-notification {
+    position: relative;
+    flex: none;
+}
+.sms-notification > summary {
+    list-style: none;
+    cursor: pointer;
+}
+.sms-notification > summary::-webkit-details-marker {
+    display: none;
+}
+.sms-notification[open] > summary {
+    background: #eff4fc;
+}
+.sms-notification__panel {
+    position: absolute;
+    z-index: 1000;
+    top: calc(100% + 12px);
+    right: -8px;
+    width: min(390px, calc(100vw - 28px));
+    background: #fff;
+    border: 1px solid #e3eaf3;
+    border-radius: 14px;
+    box-shadow: 0 16px 45px rgba(25, 48, 80, .16);
+    overflow: visible;
+    color: #1d304b;
+}
+.sms-notification__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 17px 18px;
+    border-bottom: 1px solid #edf1f6;
+}
+.sms-notification__head strong {
+    display: block;
+    font-size: 15px;
+}
+.sms-notification__head small {
+    display: block;
+    margin-top: 4px;
+    color: #8190a5;
+    font-size: 11px;
+}
+.sms-notification__bell-icon {
+    color: #4778c7;
+    font-size: 22px;
+}
+.sms-notification__item {
+    position: relative;
+    display: flex;
+    gap: 11px;
+    padding: 14px 13px;
+    border-bottom: 1px solid #f0f3f7;
+    align-items: flex-start;
+}
+.sms-notification__item.is-unread {
+    background: #f7faff;
+}
+.sms-notification__dot {
+    width: 8px;
+    height: 8px;
+    flex: 0 0 8px;
+    margin-top: 6px;
+    border-radius: 50%;
+    background: transparent;
+}
+.sms-notification__item.is-unread .sms-notification__dot {
+    background: #3979e6;
+}
+.sms-notification__body {
+    min-width: 0;
+    flex: 1;
+}
+.sms-notification__body strong {
+    display: block;
+    font-size: 12px;
+    text-transform: capitalize;
+    color: #263b59;
+}
+.sms-notification__body p {
+    margin: 5px 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: #64758d;
+    overflow-wrap: anywhere;
+}
+.sms-notification__body small {
+    font-size: 10px;
+    color: #93a0b2;
+}
+.sms-notification__actions {
+    position: relative;
+    flex: none;
+}
+.sms-notification__actions summary {
+    list-style: none;
+    cursor: pointer;
+    color: #71839b;
+    padding: 0 5px;
+    font-size: 20px;
+    line-height: 20px;
+}
+.sms-notification__actions summary::-webkit-details-marker {
+    display: none;
+}
+.sms-notification__actions > div {
+    position: absolute;
+    z-index: 2;
+    right: 0;
+    top: 25px;
+    min-width: 145px;
+    padding: 5px;
+    background: #fff;
+    border: 1px solid #e3eaf3;
+    border-radius: 9px;
+    box-shadow: 0 8px 24px #1b35551c;
+}
+.sms-notification__actions button,
+.sms-notification__actions span {
+    display: block;
+    width: 100%;
+    padding: 9px;
+    border: 0;
+    background: transparent;
+    color: #40536e;
+    text-align: left;
+    font-size: 11px;
+}
+.sms-notification__actions button:hover {
+    background: #f1f5fb;
+}
+.sms-notification__empty {
+    display: grid;
+    justify-items: center;
+    gap: 7px;
+    padding: 30px 15px;
+    color: #64758d;
+}
+.sms-notification__empty span {
+    font-size: 27px;
+    color: #8ba8d1;
+}
+.sms-notification__empty strong {
+    font-size: 13px;
+}
+.sms-notification__empty small {
+    font-size: 11px;
+}
+.sms-notification__all {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 18px;
+    color: #2866c0;
+    text-decoration: none;
+    font-size: 12px;
+    font-weight: 700;
+}
+.sms-notification__all:hover {
+    background: #f5f8fd;
+}
+@media(max-width:480px) {
+    .sms-notification__panel {
+        position: fixed;
+        top: 72px;
+        right: 12px;
+        left: 12px;
+        width: auto;
+    }
+}
+
+
+/* NOTIFICATION BELL SVG REFINEMENT */
+.sms-notification__bell-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+.sms-notification__bell-icon svg {
+    display: block;
+    width: 21px;
+    height: 21px;
+}
+
+
+/* NOTIFICATION_BACKDROP_FINAL_V1 */
+.sms-notification-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: default;
+    z-index: 9998;
+}
+
+details.sms-notification[open] {
+    position: relative;
+    z-index: 10000;
+}
+
+details.sms-notification[open] + .sms-notification-backdrop {
+    display: block;
+}
+
+details.sms-notification[open] .sms-notification__panel {
+    position: absolute;
+    z-index: 10001;
+}

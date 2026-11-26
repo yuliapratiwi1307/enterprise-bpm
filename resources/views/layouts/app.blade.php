@@ -9,10 +9,88 @@
     {{-- UI-03: route-scoped visual styling for PROD-02 --}}
     @if(request()->routeIs('prod02.*'))
         <link rel="stylesheet" href="{{ asset('css/ui03_prod02.css') }}">
-        <link rel="stylesheet" href="{{ asset('css/prod02_header_v1.css') }}?v=1">
+        <link rel="stylesheet" href="{{ asset('css/prod02_header_v1.css?v=notification-close-final') }}?v=1">
     @elseif(request()->routeIs('prod03.briefs.index'))
-        <link rel="stylesheet" href="{{ asset('css/prod02_header_v1.css') }}?v=1">
+        <link rel="stylesheet" href="{{ asset('css/prod02_header_v1.css?v=notification-close-final') }}?v=1">
     @endif
+
+<style id="notification-inline-backdrop-final">
+/* NOTIFICATION_INLINE_BACKDROP_FINAL */
+
+details.sms-notification[open] {
+    position: relative !important;
+    z-index: 10000 !important;
+}
+
+details.sms-notification[open] + .sms-notification-backdrop {
+    display: block !important;
+}
+
+.sms-notification-backdrop {
+    display: none;
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    cursor: default !important;
+    z-index: 9999 !important;
+    pointer-events: auto !important;
+}
+
+details.sms-notification[open] .sms-notification__panel {
+    position: absolute !important;
+    z-index: 10001 !important;
+}
+</style>
+
+
+<style id="app-notification-animation-v1">
+@keyframes appNotificationEnter {
+    from {
+        opacity: 0;
+        transform: translateY(-9px) scale(.985);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes appNotificationExit {
+    from {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+    to {
+        opacity: 0;
+        transform: translateY(-7px) scale(.985);
+    }
+}
+
+details.app-notification .app-notification-panel {
+    transform-origin: top right;
+}
+
+details.app-notification[open] .app-notification-panel {
+    animation: appNotificationEnter 220ms cubic-bezier(.2,.75,.3,1) both;
+}
+
+details.app-notification[open] .app-notification-panel.is-closing {
+    animation: appNotificationExit 180ms ease-in both;
+    pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    details.app-notification[open] .app-notification-panel {
+        animation: none !important;
+    }
+}
+</style>
+
 </head>
 <body>
 <div class="app-shell">
@@ -67,11 +145,27 @@
                     </div>
                 @endif
                 @if (($canAccessProduction ?? request()->routeIs('prod02.*')) || ($canAccessProd03 ?? false) || ($canAccessProd04 ?? false))
-                    <a class="nav-link" href="{{ ($canAccessProd03Briefs ?? false) ? route('prod02.index') : route('prod04.index') }}" @if(request()->routeIs('prod02.*')) aria-current="page" @endif>
-                        <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span>
-                        <span>{{ ($canAccessProd03Briefs ?? false) ? 'Permintaan Klien' : 'Production' }}</span>
+                    <a class="nav-link" href="{{ route('prod04.index') }}" @if(request()->routeIs('prod04.*')) aria-current="page" @endif>
+    <span class="nav-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M3 7h18v13H3zM8 7V4h8v3M3 12h18"/>
+        </svg>
+    </span>
+    <span>Production</span>
+</a>
+                @endif
+                @if ($canAccessProd03Briefs ?? false)
+                    <a class="nav-link" href="{{ route('dashboard') }}" @if(request()->routeIs('dashboard')) aria-current="page" @endif>
+                        <span class="nav-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="3" y="7" width="18" height="13" rx="2"/>
+                                <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M10 12v2h4v-2"/>
+                            </svg>
+                        </span>
+                        <span>Job Workspace</span>
                     </a>
                 @endif
+
                 @if ($canAccessProd03Briefs ?? false)
                     <a class="nav-link" href="{{ route('prod03.briefs.index') }}" @if(request()->routeIs('prod03.briefs.*') || (request()->routeIs('prod03.design-requests.*') && ($canAccessProd03Briefs ?? false))) aria-current="page" @endif>
                         <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h8l4 4v14H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg></span>
@@ -120,14 +214,92 @@
                         <span>{{ request()->routeIs('prod03.briefs.index') ? 'Buka daftar Brief Marketing' : 'Buka daftar permintaan klien' }}</span>
                     </a>
                     <div class="sms-header-v1__right">
-                        @if($canAccessProd03 ?? false)
-                        <a class="sms-header-v1__bell" href="{{ route('prod03.notifications.index') }}" aria-label="Notifikasi, {{ (int) ($prod03UnreadNotificationCount ?? 0) }} belum dibaca" title="Buka notifikasi">
-                            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
-                            @if(($prod03UnreadNotificationCount ?? 0) > 0)
-                                <span class="sms-header-v1__count">{{ $prod03UnreadNotificationCount }}</span>
+                        
+@if($canAccessProd03 ?? false)
+<details class="sms-notification">
+    <summary class="sms-header-v1__bell"
+        aria-label="Notifikasi"
+        title="Notifikasi">
+        <svg viewBox="0 0 24 24" aria-hidden="true"
+             fill="none" stroke="currentColor" stroke-width="1.8"
+             stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>
+        </svg>
+        @if(($prod03UnreadNotificationCount ?? 0) > 0)
+            <span class="sms-header-v1__count">
+                {{ $prod03UnreadNotificationCount }}
+            </span>
+        @endif
+    </summary>
+
+    <div class="sms-notification__panel">
+        <div class="sms-notification__head">
+            <div>
+                <strong>Notifications</strong>
+                <small>
+                    {{ (int) ($prod03UnreadNotificationCount ?? 0) }}
+                    belum dibaca
+                </small>
+            </div>
+            <span class="sms-notification__bell-icon">♧</span>
+        </div>
+
+        <div class="sms-notification__list">
+                        @forelse(($prod03RecentNotifications ?? []) as $notification)
+                <div class="sms-notification__item
+                    {{ $notification->read_at ? '' : 'is-unread' }}">
+
+                    <span class="sms-notification__dot"></span>
+
+                    <div class="sms-notification__body">
+                        <strong>
+                            {{ str_replace('_', ' ', $notification->data['event'] ?? 'Update') }}
+                        </strong>
+                        <p>
+                            {{ $notification->data['message'] ?? 'Ada pembaruan pekerjaan.' }}
+                        </p>
+                        <small>
+                            {{ $notification->created_at?->diffForHumans() }}
+                        </small>
+                    </div>
+
+                    <details class="sms-notification__actions">
+                        <summary aria-label="Tindakan notifikasi">⋮</summary>
+                        <div>
+                            @if(!$notification->read_at)
+                                <form method="POST"
+                                    action="{{ route('prod03.notifications.read', $notification->id) }}">
+                                    @csrf
+                                    <button type="submit">Tandai dibaca</button>
+                                </form>
                             @endif
-                        </a>
-                        @endif
+                        </div>
+                    </details>
+                </div>
+            @empty
+                <div class="sms-notification__empty">
+                    <span>♧</span>
+                    <strong>You're all caught up!</strong>
+                    <small>Belum ada notifikasi terbaru.</small>
+                </div>
+            @endforelse
+        </div>
+
+        <a class="sms-notification__all"
+           href="{{ route('prod03.notifications.index') }}">
+            See All Notifications
+            <span>→</span>
+        </a>
+    </div>
+</details>
+<button
+    type="button"
+    class="sms-notification-backdrop"
+    aria-label="Tutup panel notifikasi"
+    onclick="this.previousElementSibling.open = false;">
+</button>
+@endif
+
                         <details class="sms-header-v1__account">
                             <summary>
                                 <span class="sms-header-v1__avatar" aria-hidden="true">{{ mb_strtoupper(mb_substr(auth()->user()->name, 0, 1)) }}</span>
@@ -169,6 +341,66 @@
                     <p class="page-description">@yield('page-description')</p>
                 @endif
             </div>
+
+            {{-- APP_DASHBOARD_NOTIFICATION_V1 --}}
+            @if($canAccessProd03 ?? false)
+                <details class="app-notification">
+                    <summary aria-label="Notifikasi, {{ (int) ($prod03UnreadNotificationCount ?? 0) }} belum dibaca"
+                             title="Notifikasi">
+                        <svg viewBox="0 0 24 24" fill="none"
+                             stroke="currentColor" stroke-width="1.8"
+                             stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>
+                        </svg>
+                        @if(($prod03UnreadNotificationCount ?? 0) > 0)
+                            <span class="app-notification-count">
+                                {{ $prod03UnreadNotificationCount }}
+                            </span>
+                        @endif
+                    </summary>
+
+                    <div class="app-notification-panel">
+                        <div class="app-notification-heading">
+                            <div>
+                                <strong>Notifikasi</strong>
+                                <small>{{ (int) ($prod03UnreadNotificationCount ?? 0) }} belum dibaca</small>
+                            </div>
+                            <span>♧</span>
+                        </div>
+
+                        <div class="app-notification-list">
+                            @forelse(($prod03RecentNotifications ?? []) as $notification)
+                                <div class="app-notification-item {{ $notification->read_at ? '' : 'is-unread' }}">
+                                    <span class="app-notification-dot"></span>
+                                    <div class="app-notification-body">
+                                        <strong>{{ str_replace('_', ' ', $notification->data['event'] ?? 'Update') }}</strong>
+                                        <p>{{ $notification->data['message'] ?? 'Ada pembaruan pekerjaan.' }}</p>
+                                        <small>{{ $notification->created_at?->diffForHumans() }}</small>
+
+                                        @if(!$notification->read_at)
+                                            <form method="POST" action="{{ route('prod03.notifications.read', $notification->id) }}">
+                                                @csrf
+                                                <button type="submit">Tandai dibaca</button>
+                                            </form>
+                                        @endif
+                                    </div>
+                                </div>
+                            @empty
+                                <div class="app-notification-empty">
+                                    <strong>Belum ada notifikasi</strong>
+                                    <small>Notifikasi terbaru akan muncul di sini.</small>
+                                </div>
+                            @endforelse
+                        </div>
+
+                        <a class="app-notification-all"
+                           href="{{ route('prod03.notifications.index') }}">
+                            Lihat semua notifikasi <span>→</span>
+                        </a>
+                    </div>
+                </details>
+            @endif
+
             <div class="user-menu" aria-label="Informasi pengguna">
                 <span class="user-avatar" aria-hidden="true">{{ mb_strtoupper(mb_substr(auth()->user()->name, 0, 1)) }}</span>
                 <span class="user-meta">
@@ -188,5 +420,217 @@
         </main>
     </div>
 </div>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<!-- NOTIFICATION_OUTSIDE_CLICK_FIX_V1 -->
+<script>
+(function () {
+    'use strict';
+
+    function closeNotificationOutside(event) {
+        document.querySelectorAll('details.sms-notification[open]')
+            .forEach(function (notification) {
+                if (!notification.contains(event.target)) {
+                    notification.removeAttribute('open');
+                }
+            });
+    }
+
+    document.addEventListener(
+        'pointerdown',
+        closeNotificationOutside,
+        true
+    );
+
+    document.addEventListener(
+        'click',
+        closeNotificationOutside,
+        true
+    );
+
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') {
+            document.querySelectorAll('details.sms-notification[open]')
+                .forEach(function (notification) {
+                    notification.removeAttribute('open');
+                });
+        }
+    }, true);
+})();
+</script>
+
+
+
+<script id="app-notification-animation-script-v1">
+(function () {
+    'use strict';
+
+    if (window.__appNotificationAnimationV1) return;
+    window.__appNotificationAnimationV1 = true;
+
+    var selector = 'details.app-notification';
+    var duration = 190;
+    var timers = new WeakMap();
+
+    function closeAnimated(el) {
+        if (!el || !el.open || el.dataset.closing === '1') return;
+
+        var panel = el.querySelector('.app-notification-panel');
+
+        if (!panel) {
+            el.removeAttribute('open');
+            return;
+        }
+
+        el.dataset.closing = '1';
+        panel.classList.add('is-closing');
+
+        timers.set(el, window.setTimeout(function () {
+            el.removeAttribute('open');
+            panel.classList.remove('is-closing');
+            delete el.dataset.closing;
+            timers.delete(el);
+        }, duration));
+    }
+
+    document.addEventListener('click', function (event) {
+        var summary = event.target.closest &&
+            event.target.closest(selector + ' > summary');
+
+        if (summary) {
+            var el = summary.parentElement;
+
+            if (el.open) {
+                event.preventDefault();
+                closeAnimated(el);
+            }
+            return;
+        }
+
+        document.querySelectorAll(selector + '[open]').forEach(function (el) {
+            if (!el.contains(event.target)) {
+                closeAnimated(el);
+            }
+        });
+    }, true);
+
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') {
+            document.querySelectorAll(selector + '[open]').forEach(closeAnimated);
+        }
+    });
+})();
+</script>
+
+
+
+<script>
+/* BPM_NOTIFICATION_AUTO_READ_V1 */
+document.addEventListener('DOMContentLoaded', function () {
+    const notificationPanels = document.querySelectorAll(
+        'details.app-notification, details.sms-notification'
+    );
+
+    async function markNotificationsAsRead(panel) {
+        if (panel.dataset.autoReadRunning === '1') return;
+
+        const forms = [...panel.querySelectorAll(
+            'form[action*="/production/notifications/"][action$="/read"]'
+        )].filter(form => !form.dataset.autoReadDone);
+
+        if (!forms.length) return;
+
+        panel.dataset.autoReadRunning = '1';
+
+        try {
+            for (const form of forms) {
+                form.dataset.autoReadDone = 'pending';
+
+                try {
+                    const response = await fetch(form.action, {
+                        method: 'POST',
+                        body: new FormData(form),
+                        credentials: 'same-origin',
+                        headers: {
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'Accept': 'application/json'
+                        }
+                    });
+
+                    if (!response.ok) {
+                        throw new Error('HTTP ' + response.status);
+                    }
+
+                    form.dataset.autoReadDone = '1';
+
+                    const item = form.closest(
+                        '.sms-notification__item, .app-notification-item'
+                    );
+
+                    if (item) {
+                        item.classList.remove('is-unread', 'unread');
+
+                        const dot = item.querySelector(
+                            '.sms-notification__dot'
+                        );
+
+                        if (dot) dot.hidden = true;
+                    }
+                    form.remove();
+
+                    document.querySelectorAll(
+                        '.sms-header-v1__count, .app-notification-count, .status-badge.status-review'
+                    ).forEach(badge => {
+                        const count = parseInt(badge.textContent.trim(), 10);
+
+                        if (!Number.isNaN(count) && count > 0) {
+                            badge.textContent = count - 1;
+                            if (count - 1 === 0) badge.hidden = true;
+                        }
+                    });
+
+                } catch (error) {
+                    delete form.dataset.autoReadDone;
+                    console.error(
+                        '[Notification] Gagal menandai dibaca:',
+                        error
+                    );
+                }
+            }
+        } finally {
+            panel.dataset.autoReadRunning = '0';
+        }
+    }
+
+    notificationPanels.forEach(panel => {
+        panel.addEventListener('toggle', function () {
+            if (panel.open) {
+                markNotificationsAsRead(panel);
+            }
+        });
+
+        panel.querySelector('summary')?.addEventListener('click', function () {
+            setTimeout(() => {
+                if (panel.open) {
+                    markNotificationsAsRead(panel);
+                }
+            }, 50);
+        });
+    });
+});
+</script>
+
 </body>
 </html>
