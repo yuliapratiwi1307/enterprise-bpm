@@ -13,7 +13,7 @@ class SjrProductionTechnicalController extends Controller
 
     private function guard(Request $request): void
     {
-        abort_unless(app()->environment('local') && config('database.default') === 'pgsql' && config('database.connections.pgsql.database') === 'enterprise_bpm_browser', 403, 'Hanya untuk lingkungan pengujian SJR.');
+        abort_unless(\App\Services\OperationalDatabaseGuard::allows(), 403, 'Koneksi database SJR tidak diizinkan.');
         abort_unless($request->user() && $request->user()->roles()->whereIn('code', self::ROLES)->exists(), 403, 'Hanya akun Produksi SJR yang berwenang. Periksa kode role lokal sebelum menambahkan ke daftar izin.');
         abort_unless(Schema::hasTable('sjr_production_brief_reviews') && Schema::hasTable('sjr_technical_drafts'), 503, 'Migrasi tahap Persiapan Teknis SJR belum dijalankan.');
     }
@@ -76,6 +76,7 @@ class SjrProductionTechnicalController extends Controller
                 'note' => trim((string) ($data['note'] ?? '')) ?: null,
                 'reviewed_by' => $request->user()->id, 'reviewed_at' => now(), 'updated_at' => now(),
             ]);
+            \App\Services\SjrNotificationService::emit('BRIEF_'.strtoupper($data['decision']), 'Keputusan review brief: '.$data['decision'], hash('sha256', $data['decision'].'|'.($data['note'] ?? '')), (int)$job->id, 'marketing');
         }, 3);
 
         return redirect()->route('sjr.production.technical.show', ['jobNumber' => $jobNumber])->with('message', 'Keputusan pemeriksaan brief disimpan.');
@@ -112,6 +113,7 @@ class SjrProductionTechnicalController extends Controller
             } else {
                 DB::table('sjr_technical_drafts')->insert(array_merge(['sjr_job_id' => $job->id, 'created_at' => now()], $record));
             }
+            if ($data['action'] === 'ready' || !$existing) \App\Services\SjrNotificationService::emit($data['action'] === 'ready' ? 'READY_FOR_HPP' : 'TECHNICAL_STARTED', $data['action'] === 'ready' ? 'Persiapan teknis siap HPP.' : 'Persiapan teknis dimulai.', $data['action'], (int)$job->id, 'marketing');
         }, 3);
 
         return redirect()->route('sjr.production.technical.show', ['jobNumber' => $jobNumber])->with('message', $data['action'] === 'ready' ? 'Persiapan teknis dikunci: Siap Hitung HPP.' : 'Draft persiapan teknis tersimpan.');

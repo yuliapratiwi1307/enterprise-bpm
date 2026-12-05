@@ -11,7 +11,7 @@ class SjrDesignDecisionController extends Controller
 {
     public function store(Request $request, string $jobNumber)
     {
-        abort_unless(config('database.default') === 'pgsql' && config('database.connections.pgsql.database') === 'enterprise_bpm_browser', 403, 'Hanya untuk database pengujian.');
+        abort_unless(\App\Services\OperationalDatabaseGuard::allows(), 403, 'Koneksi database SJR tidak diizinkan.');
         abort_unless($request->user() && $request->user()->roles()->where('code', 'MARKETING')->exists(), 403, 'Hanya Marketing dapat memutuskan hasil desain.');
         abort_unless(Schema::hasTable('sjr_design_decisions'), 503, 'Migrasi review Marketing belum dipasang.');
         $data = $request->validate(['action' => 'required|in:revision,approve', 'note' => 'nullable|string|max:3000']);
@@ -44,6 +44,8 @@ class SjrDesignDecisionController extends Controller
             $status = $revision ? 'DESIGN_REVISION' : 'DESIGN_APPROVED';
             DB::table('sjr_jobs')->where('id', $job->id)->update(['status' => $status, 'updated_at' => now()]);
 
+            \App\Services\SjrNotificationService::emit($status, $revision ? 'Desain membutuhkan revisi.' : 'Desain disetujui.', (string)$latest->id, $jobNumber, 'designer', null, (int)$latest->designer_user_id);
+            if (!$revision) \App\Services\SjrNotificationService::emit('DESIGN_APPROVED', 'Brief siap ditindaklanjuti Production.', (string)$latest->id, $jobNumber, 'production');
             return ['job' => $jobNumber, 'version' => (int) $latest->version, 'status' => $status];
         }, 3);
 

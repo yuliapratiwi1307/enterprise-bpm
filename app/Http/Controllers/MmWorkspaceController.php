@@ -12,6 +12,7 @@ use App\Services\MmMasterDataService;
 use App\Services\MmSafety;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class MmWorkspaceController extends Controller
 {
@@ -44,7 +45,24 @@ class MmWorkspaceController extends Controller
             ->select('m.id', 'm.code', 'm.name', 'm.is_active', 'm.updated_at', 'c.name as category_name')
             ->orderByDesc('m.updated_at')->orderByDesc('m.id')->limit(8)->get();
 
-        return view('mm05.index', compact('counts', 'recentMaterials'));
+        // The approved proposal is the intake record, so refreshes and repeated
+        // requests cannot create a second candidate for the same proposal.
+        $approvedOffers = null;
+        if (MmAuthorization::canManage($request->user())
+            && Schema::hasTable('sjr_alternative_material_proposals')) {
+            $approvedOffers = DB::table('sjr_alternative_material_proposals as offer')
+                ->join('sjr_multi_item_technical_finalizations as finalization', 'finalization.id', '=', 'offer.finalization_id')
+                ->join('sjr_multi_item_handoffs as handoff', 'handoff.id', '=', 'finalization.handoff_id')
+                ->join('sjr_jobs as job', 'job.id', '=', 'handoff.sjr_job_id')
+                ->where('offer.status', 'APPROVED')
+                ->select('offer.alternative_name', 'offer.alternative_spec', 'offer.alternative_supplier_name',
+                    'offer.alternative_unit_price', 'offer.alternative_unit', 'offer.decided_at', 'job.job_number')
+                ->orderByDesc('offer.decided_at')
+                ->orderByDesc('offer.id')
+                ->paginate(10, ['*'], 'approved_offer_page');
+        }
+
+        return view('mm05.index', compact('counts', 'recentMaterials', 'approvedOffers'));
     }
 
     public function materials(Request $request)

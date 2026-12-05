@@ -40,6 +40,8 @@ class MmMaterialWizardController extends Controller
                 ->orderBy('sort_order')
                 ->get()
                 ->groupBy('category_id'),
+            'draftMode' => $request->boolean('draft'),
+            'draftName' => is_string($request->query('name')) ? mb_substr($request->query('name'), 0, 255) : '',
             'duplicateSource' => null,
             'duplicateVariant' => null,
             'duplicateAttributes' => [],
@@ -56,6 +58,7 @@ class MmMaterialWizardController extends Controller
         MmSafety::check();
 
         $data = $request->validate([
+            'save_as_draft' => ['sometimes', 'boolean'],
             'category_id' => ['required','integer','exists:mm_categories,id'],
             'name' => ['required','string','max:255'],
             'description' => ['nullable','string'],
@@ -77,6 +80,11 @@ class MmMaterialWizardController extends Controller
             'communication_note' => ['nullable','string','max:2000'],
         ]);
 
+        $draft = (bool) ($data['save_as_draft'] ?? false);
+        if ($draft && ($data['supplier_mode'] !== 'none' || !empty($data['price_amount']))) {
+            throw ValidationException::withMessages(['supplier_mode' => 'Simpan draft tanpa supplier dan harga. Lengkapi penawaran setelah material diperiksa.']);
+        }
+
         if ($data['supplier_mode'] === 'none' && !empty($data['price_amount'])) {
             throw ValidationException::withMessages(['price_amount' => 'Pilih supplier sebelum mencatat harga.']);
         }
@@ -93,7 +101,7 @@ class MmMaterialWizardController extends Controller
         }
 
         $actor = (int) $request->user()->id;
-        $material = DB::transaction(function () use ($data, $master, $variants, $prices, $actor) {
+        $material = DB::transaction(function () use ($data, $master, $variants, $prices, $actor, $draft) {
             // Keep MAT sequence allocation safe for concurrent PostgreSQL submissions.
             DB::statement('LOCK TABLE mm_materials IN EXCLUSIVE MODE');
             $materialCode = $this->nextMaterialCode();
@@ -172,11 +180,11 @@ class MmMaterialWizardController extends Controller
                 ], (int)$createdVariants[0]->id, $actor);
             }
 
-            return $material;
+            return $draft ? $master->deactivateMaterial($material, $actor) : $material;
         });
 
         return redirect()->route('mm05.materials.show', $material->id)
-            ->with('message', 'Material berhasil dibuat. Kode material: '.$material->code);
+            ->with('message', ($draft ? 'Draft material tersimpan sebagai tidak aktif. Kode material: ' : 'Material berhasil dibuat. Kode material: ').$material->code);
     }
 
     /**

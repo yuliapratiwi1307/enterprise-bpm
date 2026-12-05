@@ -7,8 +7,15 @@ use Illuminate\Http\Response;
 
 class SjrPreviewController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request): Response|\Illuminate\Http\RedirectResponse
     {
+        // SJR_SINGLE_WORKSPACE_V1: legacy public navigation uses the canonical workspace.
+        if (!$request->boolean('embed')) {
+            return redirect()->route('dashboard', array_filter([
+                'job_id' => $request->integer('job_id'),
+                'item_id' => $request->integer('item_id'),
+            ]));
+        }
         $path = resource_path('sjr/prototype.html');
         abort_unless(is_file($path), 404);
         $html = str_replace('__SJR_CSRF_TOKEN__', e(csrf_token()), file_get_contents($path));

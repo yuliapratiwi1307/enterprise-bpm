@@ -111,7 +111,7 @@ class MmMaterialPriceService
      * Record a direct supplier price update and retain the previous price row.
      * One price unit represents conversion_factor base units.
      */
-    public function updateSupplierPrice(array $data, int $variantId, ?int $actorId = null): MmMaterialPrice
+    public function updateSupplierPrice(array $data, int $variantId, ?int $actorId = null, bool $allowSameDay = false): MmMaterialPrice
     {
         MmSafety::check();
         MmSafety::actor($actorId);
@@ -126,7 +126,7 @@ class MmMaterialPriceService
             'change_reason' => ['nullable', 'string', 'max:2000'],
         ]);
 
-        return DB::transaction(function () use ($v, $variantId, $actorId): MmMaterialPrice {
+        return DB::transaction(function () use ($v, $variantId, $actorId, $allowSameDay): MmMaterialPrice {
             $variant = MmMaterialVariant::query()->whereKey($variantId)->lockForUpdate()->firstOrFail();
             MmSafety::active('mm_material_variants', (int) $variant->id, 'variant_id');
             MmSafety::active('mm_materials', (int) $variant->material_id, 'variant_id');
@@ -163,20 +163,29 @@ class MmMaterialPriceService
                 ->where('supplier_id', $supplier->id)
                 ->where('price_unit_id', $unit->id)
                 ->where('price_type', 'reference')
+                ->where('currency', strtoupper($v['currency']))
                 ->whereNull('effective_until')
                 ->orderByDesc('effective_from')
+                ->orderByDesc('id')
                 ->lockForUpdate()
                 ->first();
 
             if ($previous) {
                 $previousStart = $previous->effective_from->copy()->startOfDay();
-                if ($effectiveFrom->lessThanOrEqualTo($previousStart)) {
+                if ($effectiveFrom->lt($previousStart) || (!$allowSameDay && $effectiveFrom->eq($previousStart))) {
                     throw ValidationException::withMessages([
                         'effective_from' => 'Tanggal berlaku harga baru harus setelah tanggal mulai harga sebelumnya.',
                     ]);
                 }
-                $previous->effective_until = $effectiveFrom->copy()->subDay()->toDateString();
-                $previous->save();
+                if ($effectiveFrom->gt($previousStart)) {
+                    $previous->effective_until = $effectiveFrom->copy()->subDay()->toDateString();
+                    $previous->save();
+                } elseif ($previous->source_quote_id === null && (float) $previous->amount === (float) $v['amount']) {
+                    return $previous;
+                } else {
+                    $previous->effective_until = $effectiveFrom->toDateString();
+                    $previous->save();
+                }
             }
 
             // Keep the current material conversion for future prices, while each

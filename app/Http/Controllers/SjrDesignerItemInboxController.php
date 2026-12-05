@@ -12,7 +12,7 @@ class SjrDesignerItemInboxController extends Controller
 {
     private function guard(Request $request): void
     {
-        abort_unless(config('database.default') === 'pgsql' && DB::connection()->getDatabaseName() === 'enterprise_bpm_browser', 403);
+        abort_unless(\App\Services\OperationalDatabaseGuard::allows(), 403, 'Koneksi database SJR tidak diizinkan.');
         abort_unless($request->user() && $request->user()->roles()->where('code', 'DESIGNER')->exists(), 403);
         abort_unless(Schema::hasTable('sjr_jobs') && Schema::hasTable('sjr_job_items') && Schema::hasTable('sjr_item_previews'), 503);
     }
@@ -42,8 +42,10 @@ class SjrDesignerItemInboxController extends Controller
         $jobIds = $items->pluck('job_id')->unique()->all();
         $documents = $jobIds ? DB::table('sjr_attachments')->whereIn('sjr_job_id', $jobIds)
             ->orderBy('id')->get(['id', 'sjr_job_id', 'original_name', 'byte_size', 'attachment_note']) : collect();
-        $result = $items->map(function ($item) use ($previews, $documents) {
+        $requests = $ids ? DB::table('sjr_clarification_design_requests')->whereIn('item_id',$ids)->orderByDesc('id')->get() : collect();
+        $result = $items->map(function ($item) use ($previews, $documents, $requests) {
             $row = (array) $item;
+            $row['clarification_design_requests'] = $requests->where('item_id',$item->item_id)->values();
             $row['previews'] = $previews->where('sjr_job_item_id', $item->item_id)
                 ->values()->map(fn ($p) => ['id' => $p->id, 'name' => $p->original_name, 'size' => $p->byte_size])->all();
             $row['attachments'] = $documents->where('sjr_job_id', $item->job_id)->values()

@@ -49,7 +49,7 @@ class SjrMultiItemTechnicalFinalizationTest extends TestCase
                 'created_at' => $now, 'updated_at' => $now,
             ]);
             $ids[] = $id;
-            $snapshot[] = ['item_id' => $id, 'index' => $i, 'item_name' => 'Item '.$i];
+            $snapshot[] = ['item_id' => $id, 'index' => $i, 'name' => 'Item '.$i, 'quantity'=>1, 'dimensions'=>'100 x 50', 'dimension_unit'=>'cm', 'requires_designer'=>false, 'approved_submission_id'=>null, 'approved_version'=>null];
         }
         $handoffId = DB::table('sjr_multi_item_handoffs')->insertGetId([
             'sjr_job_id' => $jobId, 'sent_by' => $userId,
@@ -85,21 +85,56 @@ class SjrMultiItemTechnicalFinalizationTest extends TestCase
         return route('sjr.production.multi.technical.finalize', ['jobNumber' => $jobNumber]);
     }
 
+    private function handoverPayload(array $f): array
+    {
+        return ['confirm'=>'1','draft_revision'=>\App\Services\SjrTechnicalReadiness::revision(DB::table('sjr_multi_item_technical_drafts')->where('handoff_id',$f['handoff_id'])->get())];
+    }
+
     public function test_complete_multi_item_project_finalizes_with_full_snapshot_without_starting_hpp(): void
     {
         $f = $this->fixture();
+        DB::table('sjr_multi_item_technical_drafts')->where('sjr_job_item_id',$f['item_ids'][1])->update(['leadtime_days'=>3,'leadtime_note'=>'Tiga hari kerja']);
         $this->actingAs($this->userWithRole('ASST_MANAGER_PRODUKSI'))
-            ->post($this->finalizeUrl($f['job_number']), ['confirm' => '1'])
-            ->assertRedirect();
+            ->post($this->finalizeUrl($f['job_number']), $this->handoverPayload($f))
+            ->assertRedirect()->assertSessionHasNoErrors();
         $row = DB::table('sjr_multi_item_technical_finalizations')->where('handoff_id', $f['handoff_id'])->first();
         $this->assertNotNull($row);
-        $this->assertSame('READY_FOR_HPP', $row->state);
+        $this->assertSame('PENDING_PROCUREMENT', $row->state);
+        $this->assertNull($row->project_leadtime_days);
         $this->assertSame(2, (int) $row->item_count);
         $items = json_decode($row->technical_snapshot_json, true, 512, JSON_THROW_ON_ERROR);
         $this->assertCount(2, $items);
         $this->assertSame($f['item_ids'], array_column($items, 'item_id'));
         $this->assertSame(5, $items[0]['leadtime_days']);
         $this->assertSame('Lima hari kerja', $items[0]['leadtime_note']);
+        $this->assertSame(3, $items[1]['leadtime_days']);
+        $this->assertSame('Tiga hari kerja', $items[1]['leadtime_note']);
+        $this->actingAs($this->userWithRole('PROCUREMENT'))
+            ->get(route('dashboard',['workspace'=>'procurement','procurement_job'=>$f['job_number']]))
+            ->assertOk()->assertSee('5 hari kerja')->assertSee('3 hari kerja')
+            ->assertSee('Lima hari kerja')->assertSee('Tiga hari kerja');
+    }
+
+    public function test_sjr_notification_deduplicates_and_is_private(): void
+    {
+        $f = $this->fixture();
+        $job = DB::table('sjr_jobs')->where('job_number', $f['job_number'])->first();
+        $owner = User::findOrFail($job->marketing_user_id);
+        $other = $this->userWithRole('MARKETING');
+        foreach ([1, 2] as $attempt) {
+            \App\Services\SjrNotificationService::emit('TEST_EVENT', 'Uji notifikasi', 'same-key', (int)$job->id, 'marketing');
+        }
+        $this->assertCount(1, $owner->notifications()->get());
+        $this->assertCount(0, $other->notifications()->get());
+        $notification = $owner->notifications()->firstOrFail();
+        $this->assertSame('SJR_TEST_EVENT', $notification->data['event']);
+        $this->actingAs($other)->post(route('prod03.notifications.read', $notification->id))->assertNotFound();
+        // SJR_SINGLE_WORKSPACE_V1
+        $this->actingAs($owner)->from(route('dashboard'))->post(route('prod03.notifications.read', $notification->id))->assertRedirect(route('dashboard'));
+        $this->actingAs($owner)->post(route('prod03.notifications.read', $notification->id), ['open_job'=>1])->assertRedirect(route('dashboard', ['job_id'=>$job->id]));
+        $this->actingAs($other)->post(route('prod03.notifications.read', $notification->id), ['open_job'=>1])->assertNotFound();
+        $this->actingAs($owner)->get(route('sjr.preview', ['job_id'=>$job->id]))->assertRedirect(route('dashboard', ['job_id'=>$job->id]));
+        $this->assertNotNull($notification->fresh()->read_at);
     }
 
     public function test_incomplete_item_rejects_finalization_atomically(): void
@@ -109,18 +144,35 @@ class SjrMultiItemTechnicalFinalizationTest extends TestCase
             ->where('sjr_job_item_id', $f['item_ids'][1])->update(['leadtime_days' => null]);
         $this->actingAs($this->userWithRole('ASST_MANAGER_PRODUKSI'))
             ->from('/sjr/production/multi-item/'.$f['job_number'])
-            ->post($this->finalizeUrl($f['job_number']), ['confirm' => '1'])
+            ->post($this->finalizeUrl($f['job_number']), $this->handoverPayload($f))
             ->assertSessionHasErrors('finalize');
         $this->assertSame(0, DB::table('sjr_multi_item_technical_finalizations')
             ->where('handoff_id', $f['handoff_id'])->count());
     }
 
+    public function test_optional_notes_and_explicit_no_process_allow_handover(): void
+    {
+        $f = $this->fixture();
+        DB::table('sjr_multi_item_technical_drafts')->where('sjr_job_item_id',$f['item_ids'][0])->update(['processes_json'=>'[]','no_process_required'=>true,'instructions'=>'']);
+        $this->actingAs($this->userWithRole('ASST_MANAGER_PRODUKSI'))->post($this->finalizeUrl($f['job_number']),$this->handoverPayload($f))->assertRedirect()->assertSessionHasNoErrors();
+        $row=DB::table('sjr_multi_item_technical_finalizations')->where('handoff_id',$f['handoff_id'])->first();
+        $this->assertNotNull($row);
+        $this->assertSame('PENDING_PROCUREMENT',$row->state);
+        $this->assertTrue(json_decode($row->technical_snapshot_json,true)[0]['no_process_required']);
+    }
+    public function test_empty_process_requires_explicit_confirmation(): void
+    {
+        $f=$this->fixture();
+        DB::table('sjr_multi_item_technical_drafts')->where('sjr_job_item_id',$f['item_ids'][0])->update(['processes_json'=>'[]','no_process_required'=>false]);
+        $this->actingAs($this->userWithRole('ASST_MANAGER_PRODUKSI'))->post($this->finalizeUrl($f['job_number']),$this->handoverPayload($f))->assertSessionHasErrors('finalize');
+        $this->assertSame(0,DB::table('sjr_multi_item_technical_finalizations')->where('handoff_id',$f['handoff_id'])->count());
+    }
     public function test_repeat_finalization_is_rejected(): void
     {
         $f = $this->fixture();
         $this->actingAs($this->userWithRole('ASST_MANAGER_PRODUKSI'));
-        $this->post($this->finalizeUrl($f['job_number']), ['confirm' => '1'])->assertRedirect();
-        $this->post($this->finalizeUrl($f['job_number']), ['confirm' => '1'])->assertSessionHasErrors('finalize');
+        $this->post($this->finalizeUrl($f['job_number']), $this->handoverPayload($f))->assertRedirect();
+        $this->post($this->finalizeUrl($f['job_number']), $this->handoverPayload($f))->assertSessionHasErrors('finalize');
         $this->assertSame(1, DB::table('sjr_multi_item_technical_finalizations')
             ->where('handoff_id', $f['handoff_id'])->count());
     }
@@ -129,7 +181,7 @@ class SjrMultiItemTechnicalFinalizationTest extends TestCase
     {
         $f = $this->fixture();
         $this->actingAs($this->userWithRole('ASST_MANAGER_PRODUKSI'));
-        $this->post($this->finalizeUrl($f['job_number']), ['confirm' => '1'])->assertRedirect();
+        $this->post($this->finalizeUrl($f['job_number']), $this->handoverPayload($f))->assertRedirect();
         $before = DB::table('sjr_multi_item_technical_drafts')
             ->where('sjr_job_item_id', $f['item_ids'][0])->first();
         $this->post(route('sjr.production.multi.technical.save', [
@@ -149,7 +201,7 @@ class SjrMultiItemTechnicalFinalizationTest extends TestCase
     {
         $f = $this->fixture();
         $this->actingAs($this->userWithRole('MARKETING'))
-            ->post($this->finalizeUrl($f['job_number']), ['confirm' => '1'])
+            ->post($this->finalizeUrl($f['job_number']), $this->handoverPayload($f))
             ->assertForbidden();
         $this->assertSame(0, DB::table('sjr_multi_item_technical_finalizations')
             ->where('handoff_id', $f['handoff_id'])->count());
@@ -177,7 +229,7 @@ class SjrMultiItemTechnicalFinalizationTest extends TestCase
             ]);
 
         $this->actingAs($this->userWithRole('ASST_MANAGER_PRODUKSI'))
-            ->post($this->finalizeUrl($f['job_number']), ['confirm' => '1'])
+            ->post($this->finalizeUrl($f['job_number']), $this->handoverPayload($f))
             ->assertRedirect();
 
         $requests = DB::table('sjr_material_requests')
@@ -208,4 +260,24 @@ class SjrMultiItemTechnicalFinalizationTest extends TestCase
         $this->assertEquals(5, $payload['quantity']);
     }
 
+    public function test_procurement_receives_single_item_and_notification(): void
+    {
+        $f=$this->fixture(1);
+        $proc=$this->userWithRole('PROCUREMENT');
+        $this->actingAs($proc)->get(route('dashboard',['workspace'=>'procurement','procurement_job'=>$f['job_number']]))->assertNotFound();
+        $this->actingAs($this->userWithRole('ASST_MANAGER_PRODUKSI'))->post($this->finalizeUrl($f['job_number']),$this->handoverPayload($f))->assertRedirect()->assertSessionHasNoErrors();
+        $n=$proc->notifications()->get()->first(fn($n)=>($n->data['event']??'')==='SJR_PENDING_PROCUREMENT' && ($n->data['details']['job_number']??'')===$f['job_number']);
+        $this->assertNotNull($n);
+        $url=route('dashboard',['workspace'=>'procurement','procurement_job'=>$f['job_number']]);
+        $this->actingAs($proc)->post(route('prod03.notifications.read',$n->id),['open_job'=>1])->assertRedirect($url);
+        $this->get($url)->assertOk()->assertSee($f['job_number'])->assertSee('Material uji');
+        $this->actingAs($this->userWithRole('MARKETING'))->get($url)->assertForbidden();
+    }
+    public function test_stale_saved_draft_rejects_handover(): void
+    {
+        $f=$this->fixture(2);$payload=$this->handoverPayload($f);
+        DB::table('sjr_multi_item_technical_drafts')->where('sjr_job_item_id',$f['item_ids'][0])->update(['instructions'=>'Perubahan dari tab lain']);
+        $this->actingAs($this->userWithRole('ASST_MANAGER_PRODUKSI'))->post($this->finalizeUrl($f['job_number']),$payload)->assertSessionHasErrors('finalize');
+        $this->assertSame(0,DB::table('sjr_multi_item_technical_finalizations')->where('handoff_id',$f['handoff_id'])->count());
+    }
 }

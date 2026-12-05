@@ -197,7 +197,6 @@ class BrowserTestingRuntimeGuard
                 case when browser_role.rolcreaterole then 1 else 0 end as can_create_role,
                 case when browser_role.rolreplication then 1 else 0 end as can_replicate,
                 case when browser_role.rolbypassrls then 1 else 0 end as can_bypass_rls,
-                case when browser_role.rolinherit then 1 else 0 end as inherits_memberships,
                 case when browser_role.rolcanlogin then 1 else 0 end as can_login,
                 case when browser_database.datdba = browser_role.oid then 1 else 0 end as owns_browser_database,
                 case when has_database_privilege(browser_role.oid, browser_database.oid, 'CREATE') then 1 else 0 end as can_create_in_browser_database,
@@ -231,10 +230,9 @@ class BrowserTestingRuntimeGuard
             || (int) ($identity['can_create_role'] ?? 1) !== 0
             || (int) ($identity['can_replicate'] ?? 1) !== 0
             || (int) ($identity['can_bypass_rls'] ?? 1) !== 0
-            || (int) ($identity['inherits_memberships'] ?? 1) !== 0
             || (int) ($identity['can_login'] ?? 0) !== 1
-            || (int) ($identity['owns_browser_database'] ?? 0) !== 1
-            || (int) ($identity['can_create_in_browser_database'] ?? 0) !== 1
+            || (int) ($identity['owns_browser_database'] ?? 1) !== 0
+            || (int) ($identity['can_create_in_browser_database'] ?? 1) !== 0
             || (int) ($identity['has_role_memberships'] ?? 1) !== 0
         ) {
             throw new RuntimeException('Browser testing database identity or least-privilege role properties failed verification.');

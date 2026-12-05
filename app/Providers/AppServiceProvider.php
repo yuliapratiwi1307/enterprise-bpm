@@ -23,9 +23,11 @@ class AppServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([
                 SendDesignDeadlineReminders::class,
+                \App\Console\Commands\SendSjrDeadlineReminders::class,
                 ProcessProd04AcknowledgementSla::class,
                 ProvisionProd04BrowserAccounts::class,
             ]);
+            Schedule::command('sjr:send-deadline-reminders')->hourly()->withoutOverlapping();
             Schedule::command('prod03:send-design-reminders')->everyMinute()->withoutOverlapping();
             Schedule::command('prod04:process-acknowledgement-sla')
                 ->everyMinute()
@@ -57,10 +59,10 @@ class AppServiceProvider extends ServiceProvider
                 'canAccessProd04' => $canAccessProd04,
                 'canAccessProd04Admin' => $user !== null && $roles->has($user, 'ADMIN_BPM'),
                 'canAccessProd05' => $canAccessProd05,
-                'prod03RecentNotifications' => $user !== null && ($isMarketing || $isDesigner)
-                    ? $user->notifications()->latest()->limit(5)->get()
+                'prod03RecentNotifications' => $user !== null
+                    ? $user->notifications()->latest()->get()
                     : collect(),
-                'prod03UnreadNotificationCount' => $user !== null && ($isMarketing || $isDesigner)
+                'prod03UnreadNotificationCount' => $user !== null
                     ? $user->unreadNotifications()->count()
                     : 0,
             ]);

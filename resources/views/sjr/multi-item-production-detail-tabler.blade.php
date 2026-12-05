@@ -421,35 +421,64 @@ html[data-bs-sidebar="folded-hover"] body.sjr-folded-hover > .page > aside.navba
 <section id="sjr7-items" class="card card-md shadow-sm sjr7-section"><div class="section-title card-header"><span class="iconbox avatar avatar-sm bg-blue-lt text-blue">▱</span><h2>Daftar Item Project ({{ count($items) }})</h2></div><p class="muted">Setiap item berisi preview, desain disetujui, dan Persiapan Teknis khusus item tersebut.</p>
 @if(session('sjr_technical_success'))<div class="notice-success alert alert-success">{{ session('sjr_technical_success') }}</div>@endif
 @if($errors->any())<div class="notice-error alert alert-danger" role="alert">@foreach($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
-<div class="tech-overview"><span>Draft teknis tersimpan: <b>{{ $technicalDrafts->count() }}/{{ count($items) }} item</b></span><span>@if($technicalFinalization)<b>READY_FOR_HPP · Seluruh item dikunci</b>@else Pengisian draft tidak otomatis mengirim ke HPP.@endif</span></div>
+<div class="tech-overview"><span>Draft teknis tersimpan: <b>{{ $technicalDrafts->count() }}/{{ count($items) }} item</b></span><span>@if($technicalFinalization)<b>{{ $technicalFinalization->state }} · Seluruh item dikunci</b>@else Pengisian draft tidak otomatis mengirim ke HPP.@endif</span></div>
 @if($technicalFinalization)
-<div class="notice-success alert alert-success" role="status">✓ Persiapan Teknis difinalisasi pada {{ \Illuminate\Support\Carbon::parse($technicalFinalization->finalized_at)->format('d/m/Y H:i') }}. Ketiga item read-only. Belum ada perhitungan HPP.</div>
+<div class="notice-success alert alert-success" role="status">Persiapan teknis terkunci · {{ $technicalFinalization->state }}</div>
 @elseif($technicalReady && $canBriefReview)
-<div class="info-note alert alert-info" style="margin:12px 0 16px"><b>Finalisasi Persiapan Teknis Multi-Item</b><p style="margin:6px 0">Tindakan ini memvalidasi seluruh {{ count($items) }} item secara serentak. Jika ada data kurang, tidak ada item yang dikunci.</p>
-<form method="post" action="{{ route('sjr.production.multi.technical.finalize',$record->job_number) }}" onsubmit="return confirm('Finalisasi seluruh item dan kunci Persiapan Teknis? HPP tidak akan dijalankan.');">@csrf
-<label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" name="confirm" value="1" required> Saya telah memeriksa seluruh data teknis item.</label>
-<button class="review-button btn btn-primary" type="submit">Konfirmasi Siap Hitung HPP · Kunci Semua Item</button></form></div>
+<div class="info-note alert alert-info"><a href="{{ route('dashboard',['production_job'=>$record->job_number]) }}">Buka Job Workspace untuk mengirim Project ke Procurement.</a></div>
 @endif
 <!-- SJR_UI_V6_STAGE1 -->
-<div class="sjr-v6-tabs nav nav-tabs card-header-tabs" id="sjr-v6-tabs" role="tablist" aria-label="Pilih item proyek">
+<div class="sjr-pnav-shell">
+<style id="sjr-production-item-navigator-v1">
+.sjr-pnav-tabs{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px;scrollbar-width:thin;border-bottom:1px solid #dce5f2}
+.sjr-pnav-tabs button{position:relative;display:flex;flex-direction:column;gap:9px;flex:1 0 145px;min-width:145px;max-width:240px;text-align:left;padding:10px 12px 12px;background:transparent!important;border:0!important;box-shadow:none!important;border-radius:8px;color:#475569;font:inherit;cursor:pointer;white-space:normal}
+.sjr-pnav-tabs button[aria-selected=true]{background:#edf3fc!important;color:#2868c5}
+.sjr-pnav-tabs button[aria-selected=true]::after{content:'';position:absolute;bottom:0;left:12px;right:12px;height:2px;background:#3479d6;border-radius:2px}
+.sjr-pnav-tab-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sjr-pnav-number{display:grid;place-items:center;width:24px;height:24px;border-radius:6px;background:#edf1f6;color:#64748b;font-size:12px;font-weight:600}
+.sjr-pnav-tabs [aria-selected=true] .sjr-pnav-number{background:#3479d6;color:white}
+.sjr-pnav-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 0 8px;color:#64748b;font-size:11px}
+.sjr-pnav-toolbar select{max-width:55%;min-width:0;border:1px solid #dce3ec;border-radius:6px;padding:5px 8px;background:#fff;color:#334155;font:inherit}
+.sjr-pnav-navigation{display:flex;align-items:center;gap:6px;min-width:0}
+.sjr-pnav-navigation .sjr-pnav-tabs{flex:1;min-width:0;align-items:stretch;scrollbar-width:thin;scrollbar-color:#a8bddb #edf1f6}
+.sjr-pnav-navigation .sjr-pnav-tabs button{flex:0 0 calc((100% - 16px)/3);min-width:125px;max-width:none;background:#f1f4f8!important;border:1px solid #dce3ec!important;color:#475569;transition:background-color 180ms,border-color 180ms,color 180ms;gap:9px}
+.sjr-pnav-navigation .sjr-pnav-tabs button:hover{background:#eaf0fa!important}
+.sjr-pnav-navigation .sjr-pnav-tabs button[aria-selected=true]{background:#e5eefc!important;border-color:#b4cdf3!important;color:#215eb5}
+.sjr-pnav-navigation .sjr-pnav-tabs button[aria-selected=true]::after{height:3px}
+.sjr-pnav-navigation .sjr-pnav-number{background:#dfe6ee;color:#475569}
+.sjr-pnav-navigation .sjr-pnav-tab-name{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.9em}
+.sjr-pnav-navigation .sjr-pnav-arrow{display:inline-flex;align-items:center;justify-content:center;flex:0 0 32px;width:32px;height:44px;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;color:#2868c5;font-size:18px;cursor:pointer}
+.sjr-pnav-navigation .sjr-pnav-arrow:disabled{color:#b9c4d3;cursor:default;opacity:1}
+@media(prefers-reduced-motion:reduce){.sjr-pnav-navigation .sjr-pnav-tabs button{transition:none!important}.sjr-pnav-tabs{scroll-behavior:auto!important}}
+.sjr-pnav-shell{min-width:0;margin:12px 0 0}.sjr-pnav-tabs{flex-wrap:nowrap}.sjr-pnav-tabs button{align-items:stretch;min-height:80px}.sjr-pnav-tabs button:focus-visible{outline:2px solid #3479d6;outline-offset:-2px}.sjr-pnav-tabs button[aria-selected=true] .sjr-pnav-number{background:#3479d6;color:white}.sjr-pnav-ok{color:#397653!important}.sjr-pnav-pending{color:#a47b37!important}.sjr-pnav-neutral{color:#94a3b8!important}
+</style>
+<div class="sjr-pnav-toolbar"><span data-pnav-counter aria-live="polite">Item 1 dari {{ count($items) }}</span></div>
+<div class="sjr-pnav-navigation">
+<button type="button" class="sjr-pnav-arrow" data-pnav-prev aria-label="Item sebelumnya" disabled><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
+<div class="sjr-pnav-tabs" id="sjr-v6-tabs" role="tablist" aria-label="Pilih item proyek">
 @foreach($items as $tabItem)
-<button type="button" class="sjr-v6-tab nav-link" role="tab" data-sjr-v6-item="{{ $tabItem['item_id'] }}" aria-selected="false">Item {{ $tabItem['index'] }} · {{ $tabItem['name'] }}</button>
+<button type="button" role="tab" data-sjr-v6-item="{{ $tabItem['item_id'] }}" aria-selected="false" aria-controls="sjr-pnav-panel-{{ $tabItem['item_id'] }}" id="sjr-pnav-tab-{{ $tabItem['item_id'] }}" title="{{ $tabItem['name'] }}"><span class="sjr-pnav-tab-top"><span class="sjr-pnav-number">{{ $tabItem['index'] }}</span>@php($navSaved=isset($technicalDrafts[$tabItem['item_id']]))
+<i class="bi {{ $navSaved ? 'bi-check-circle-fill sjr-pnav-ok' : 'bi-circle sjr-pnav-neutral' }}" role="img" aria-label="{{ $navSaved ? 'Draft tersimpan' : 'Belum tersimpan' }}"></i></span><span class="sjr-pnav-tab-name">{{ $tabItem['name'] }}</span></button>
 @endforeach
 </div>
+<button type="button" class="sjr-pnav-arrow" data-pnav-next aria-label="Item berikutnya" disabled><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+</div></div>
 @foreach($items as $item)
-<details class="item-card" {{ ($loop->first || (int)session('sjr_technical_item')===(int)$item['item_id']) ? 'open' : '' }}><summary>
+<details class="item-card" id="sjr-pnav-panel-{{ $item['item_id'] }}" aria-labelledby="sjr-pnav-tab-{{ $item['item_id'] }}" {{ (session('sjr_technical_item') ? (int)session('sjr_technical_item')===(int)$item['item_id'] : $loop->first) ? 'open' : '' }}><summary class="sjr-static-item-header">
 @if(isset($previews[$item['item_id']]) && $previews[$item['item_id']]->isNotEmpty())<img class="thumb" loading="lazy" src="{{ route('sjr.production.multi.preview',[$record->job_number,$previews[$item['item_id']]->first()->id]) }}" alt="Preview {{ $item['name'] }}">@else<div class="thumb thumb-empty">▧</div>@endif
 <div class="item-main"><small>ITEM {{ $item['index'] }}</small><b>{{ $item['name'] }}</b><small>{{ $item['dimensions'] }} {{ $item['dimension_unit'] }} · Qty {{ $item['quantity'] }} · {{ isset($previews[$item['item_id']]) ? $previews[$item['item_id']]->count() : 0 }} preview</small></div><div class="item-right"><span class="pill {{ $item['requires_designer'] ? 'green' : 'gray' }} badge bg-blue-lt">{{ $item['requires_designer'] ? 'Desain Disetujui' : 'Tanpa Designer' }}</span><small>Lihat detail ⌄</small></div>
 </summary><div class="item-body">
+<details class="sjr-compact-group sjr-compact-preview" open><summary class="sjr-compact-head"><span class="sjr-compact-icon" aria-hidden="true">▧</span><span class="sjr-compact-copy"><b>Preview &amp; Informasi Item</b><small class="sjr-compact-meta">Referensi gambar, spesifikasi dan file desain</small></span></summary><div class="sjr-compact-content">
 @if(isset($previews[$item['item_id']]) && $previews[$item['item_id']]->isNotEmpty())<h3>Preview Item ({{ $previews[$item['item_id']]->count() }})</h3><div class="preview-strip">@foreach($previews[$item['item_id']] as $preview)<a target="_blank" rel="noopener" href="{{ route('sjr.production.multi.preview',[$record->job_number,$preview->id]) }}" title="{{ $preview->original_name }}"><img loading="lazy" src="{{ route('sjr.production.multi.preview',[$record->job_number,$preview->id]) }}" alt="{{ $preview->original_name }}"></a>@endforeach</div>@endif
 @if($item['requires_designer'])<h3 style="margin:17px 0 10px">Hasil Desain Disetujui Marketing · Versi {{ $item['approved_version'] }}</h3>
 @if($item['approved_submission_id'] && isset($designFiles[$item['approved_submission_id']]) && $designFiles[$item['approved_submission_id']]->isNotEmpty())<div class="table-scroll table-responsive"><table class="mini-table table table-vcenter table-striped"><thead><tr><th>No.</th><th>Nama File</th><th>Tipe</th><th>Aksi</th></tr></thead><tbody>@foreach($designFiles[$item['approved_submission_id']] as $df)<tr><td>{{ $loop->iteration }}</td><td>{{ $df->original_name }}</td><td><span class="file-tag badge bg-blue-lt bg-azure-lt">{{ strtoupper(pathinfo($df->original_name, PATHINFO_EXTENSION)) }}</span></td><td><a class="action-icon btn btn-icon btn-outline-primary btn-sm" style="width:30px;height:30px" title="Unduh {{ $df->original_name }}" aria-label="Unduh {{ $df->original_name }}" href="{{ route('sjr.production.multi.designfile',[$record->job_number,$df->id]) }}">⇩</a></td></tr>@endforeach</tbody></table></div>@else<p class="muted">Tidak ada file desain yang terlampir.</p>@endif
 @else<p class="muted" style="margin-bottom:0">Item ini tidak membutuhkan proses Designer.</p>@endif
+</div></details>
 @php($td=$technicalDrafts[$item['item_id']]??null)
 @php($materials=$td ? (json_decode($td->materials_json,true)?:[]) : [])
 @php($processes=$td ? (json_decode($td->processes_json,true)?:[]) : [])
 <div class="inline-tech" id="technical-item-{{ $item['item_id'] }}">
-<div class="inline-tech-head"><div class="tech-heading-copy"><span class="tech-heading-icon" aria-hidden="true">⚙</span><h3>Persiapan Teknis Item {{ $item['index'] }}</h3></div><span class="pill {{ $td?'green':'gray' }} badge bg-blue-lt">{{ $technicalFinalization?'READY_FOR_HPP':($td?'Draft Tersimpan':'Belum Diisi') }}</span></div>
+<div class="inline-tech-head"><div class="tech-heading-copy"><span class="tech-heading-icon" aria-hidden="true">⚙</span><h3>Persiapan Teknis Item {{ $item['index'] }}</h3></div><span class="pill {{ $td?'green':'gray' }} badge bg-blue-lt">{{ $technicalFinalization?'Terkunci':($td?'Draft Tersimpan':'Belum Diisi') }}</span></div>
 @if(!$technicalReady)
 <div class="readonly-note alert alert-secondary">Persiapan Teknis tersedia setelah brief dinyatakan <b>Brief Cukup Jelas</b>.</div>
 @else
@@ -509,9 +538,10 @@ html[data-bs-sidebar="folded-hover"] body.sjr-folded-hover > .page > aside.navba
 @endforeach</select></label>
 <label>Referensi MM-05<select class="form-control tech-field mm05-select" name="materials[{{ $mi }}][material_variant_id]"><option value="">Legacy / belum dipetakan</option>@foreach($mm05Options as $opt)<option value="{{ $opt['id'] }}" {{ (string)($m['material_variant_id']??'')===(string)$opt['id']?'selected':'' }}>{{ $opt['label'] }}</option>@endforeach</select></label>
 </div>
-<div class="mm05-reference-panel" style="grid-column:1/-1;display:none;padding:12px;background:#edf4ff;border:1px solid #c7d9f6;border-radius:8px;font-size:12px;line-height:1.6" aria-live="polite"></div>
+<details class="sjr-compact-group sjr-compact-reference"><summary class="sjr-compact-head"><span class="sjr-compact-icon" aria-hidden="true">▣</span><span class="sjr-compact-copy"><b>Informasi Material (MM-05)</b><small class="sjr-compact-meta">Spesifikasi dan harga referensi</small></span></summary><div class="sjr-compact-content"><div class="mm05-reference-panel" style="grid-column:1/-1;display:none;padding:12px;background:#edf4ff;border:1px solid #c7d9f6;border-radius:8px;font-size:12px;line-height:1.6" aria-live="polite"></div></div></details>
 <label class="mm05-legacy-name" style="grid-column:1/-1">Nama Material / Barang<input class="form-control tech-field" name="materials[{{ $mi }}][name]" value="{{ $m['name']??'' }}" placeholder="Contoh: PVC Board" maxlength="180"></label>
 </div>
+<details class="sjr-compact-group sjr-compact-sizes" open><summary class="sjr-compact-head"><span class="sjr-compact-icon" aria-hidden="true">⌑</span><span class="sjr-compact-copy"><b>Ukuran &amp; Kebutuhan</b><small class="sjr-compact-meta">Isi dimensi dan jumlah material</small></span></summary><div class="sjr-compact-content">
 <div class="dynamic-material-grid material-standard-fields" data-standard-fields>
 @foreach($materialFields[$cat] as $field)
 <label>{{ $field[1] }}<input class="form-control tech-field" name="materials[{{ $mi }}][attributes][{{ $field[0] }}]" value="{{ $m['attributes'][$field[0]]??'' }}" maxlength="180"></label>
@@ -550,6 +580,7 @@ html[data-bs-sidebar="folded-hover"] body.sjr-folded-hover > .page > aside.navba
 <option value="{{ $unitValue }}" {{ ($m['unit']??'')===$unitValue?'selected':'' }}>{{ $unitLabel }}</option>
 @endforeach</select></label></div>
 
+</div></details>
 <textarea class="sjr-material-spec-hidden" name="materials[{{ $mi }}][spec]" style="display:none">{{ $m['spec']??'' }}</textarea>
 <input type="hidden" class="manual-cut-layout" name="materials[{{ $mi }}][cut_layout_json]" value="{{ isset($m['cut_layout']) ? json_encode($m['cut_layout'], JSON_UNESCAPED_UNICODE) : '' }}">
 <div class="mm05-calculation" style="margin-top:14px;padding:12px;border:1px solid #d8e5f5;background:#f7faff;border-radius:8px;font-size:12px;line-height:1.8" aria-live="polite">Pilih material untuk menghitung kebutuhan bahan.</div>
@@ -565,7 +596,7 @@ html[data-bs-sidebar="folded-hover"] body.sjr-folded-hover > .page > aside.navba
 <div class="tech-foot">@if($td)<small>Terakhir disimpan {{ \Illuminate\Support\Carbon::parse($td->saved_at)->format('d/m/Y H:i') }}</small>@endif <button class="review-button btn btn-primary" type="submit">Simpan Draft Item</button></div>
 </form>
 @else
-<div class="tech-form">@if($td)<span class="tech-saved">Draft tersimpan</span><p>Material: {{ count($materials) }} baris · Proses/Jasa: {{ count($processes) }} baris</p><p><b>Estimasi biaya Proses/Jasa: Rp {{ number_format(collect($processes)->sum(fn($p)=>(float)($p['quantity']??0)*(float)($p['unit_price']??0)),0,',','.') }}</b></p><p><b>Lead Time Produksi:</b> {{ $td->leadtime_days ? $td->leadtime_days.' hari kerja' : 'Belum diisi' }}</p><p><b>Catatan:</b> {{ $td->instructions ?: '—' }}</p>@else<p class="muted">Belum ada draft teknis item.</p>@endif<div class="readonly-note alert alert-secondary">{{ $technicalFinalization ? 'Persiapan teknis terkunci setelah finalisasi READY_FOR_HPP.' : 'Hanya Asst. Manager Produksi dapat mengisi draft teknis pada checkpoint ini.' }}</div></div>
+<div class="tech-form">@if($td)<span class="tech-saved">Draft tersimpan</span><p>Material: {{ count($materials) }} baris · Proses/Jasa: {{ count($processes) }} baris</p><p><b>Estimasi biaya Proses/Jasa: Rp {{ number_format(collect($processes)->sum(fn($p)=>(float)($p['quantity']??0)*(float)($p['unit_price']??0)),0,',','.') }}</b></p><p><b>Lead Time Produksi:</b> {{ $td->leadtime_days ? $td->leadtime_days.' hari kerja' : 'Belum diisi' }}</p><p><b>Catatan:</b> {{ $td->instructions ?: '—' }}</p>@else<p class="muted">Belum ada draft teknis item.</p>@endif<div class="readonly-note alert alert-secondary">{{ $technicalFinalization ? 'Persiapan teknis terkunci setelah finalisasi.' : 'Hanya Asst. Manager Produksi dapat mengisi draft teknis pada checkpoint ini.' }}</div></div>
 @endif
 @endif
 </div></div></details>
@@ -1019,7 +1050,7 @@ html[data-bs-sidebar="folded-hover"] body.sjr-folded-hover > .page > aside.navba
       targetSelect.value=other?other.value:(current&&Number(current)<count?current:'0');
     }
     button('Kembalikan susunan otomatis',function(){state=seed.map(function(p){return Object.assign({},p);});selected=state[0]?.id||null;activeSheet=0;save();status.textContent='Susunan otomatis dipulihkan';status.style.color='#176b45';render();});
-    render();save();result.appendChild(wrap);
+    render();save();compactGroup(result,wrap,'cut','Rencana Pemotongan per Lembar','Lihat dan atur susunan potongan');
   }
   function v7Nest(panels,stockW,stockH,kerf,margin){
     var usableW=stockW-2*margin,usableH=stockH-2*margin;
@@ -1115,7 +1146,13 @@ html[data-bs-sidebar="folded-hover"] body.sjr-folded-hover > .page > aside.navba
     line('Panjang master: '+length.toLocaleString('id-ID')+' cm | Kebutuhan: '+total+' pcs.');
     line('Pembelian: '+bars.length+' batang utuh | Segmen: '+segments.length+' | Titik sambungan: '+joinCount+'.',true);
     line('Total panjang bersih: '+totalLength.toLocaleString('id-ID')+' cm. Kerf '+kerf+' cm/segmen; margin '+margin+' cm/ujung.');
+    var compactBarSummary=document.createElement('div');while(result.firstChild)compactBarSummary.appendChild(result.firstChild);compactGroup(result,compactBarSummary,'cost','Ringkasan Kebutuhan Batang',bars.length+' batang · '+total+' pcs');
     // MM05_BAR_PLAN_UI_V1: visual only; allocation, quantity, pricing and saving unchanged.
+    // SJR_MATERIAL_GROUPING_FIX_V1
+    var costGroup=result.querySelector('details[data-compact-key="cost"]');
+    var costContent=costGroup&&costGroup.querySelector('.sjr-compact-content');
+    if(costContent){while(costGroup.nextSibling)costContent.appendChild(costGroup.nextSibling);}
+
     var plan=document.createElement('section');plan.className='mm05-bar-plan';
     plan.style.cssText='margin:14px 0;padding:14px;border:1px solid #cdddf6;border-radius:12px;background:#fff;box-shadow:0 2px 9px rgba(27,65,120,.05)';
     var heading=document.createElement('div');heading.style.cssText='font-weight:800;color:#183762;font-size:13px;margin-bottom:13px';heading.textContent='✂ Rencana Pemotongan per Batang';plan.appendChild(heading);
@@ -1147,11 +1184,14 @@ html[data-bs-sidebar="folded-hover"] body.sjr-folded-hover > .page > aside.navba
     var legend=document.createElement('div');legend.style.cssText='display:flex;gap:13px;flex-wrap:wrap;border-top:1px solid #e7edf7;padding-top:11px;margin-top:13px;font-size:10px;color:#3e5573';
     unique.forEach(function(n){var count=segments.filter(function(s){return Math.abs(s.p-n)<.0001;}).length;var item=document.createElement('span');item.style.cssText='display:inline-flex;align-items:center;gap:5px';var sw=document.createElement('i');sw.style.cssText='display:inline-block;width:19px;height:11px;border-radius:3px;background:'+colorFor(n);item.appendChild(sw);item.appendChild(document.createTextNode('Potongan '+fmt(n)+' cm ('+count+' segmen)'));legend.appendChild(item);});
     var left=document.createElement('span');left.style.cssText='display:inline-flex;align-items:center;gap:5px';var sw=document.createElement('i');sw.style.cssText='display:inline-block;width:19px;height:11px;border:1px solid #cbd9ed;border-radius:3px;background:repeating-linear-gradient(135deg,#edf3fc,#edf3fc 5px,#dce8f8 5px,#dce8f8 9px)';left.appendChild(sw);left.appendChild(document.createTextNode('Sisa material'));legend.appendChild(left);plan.appendChild(legend);
-    result.appendChild(plan);
+    var cutGroup=compactGroup(result,plan,'cut','Rencana Pemotongan per Batang',bars.length+' batang · '+segments.length+' segmen');
     if(o.reference_price===null||o.reference_price===undefined)line('Harga referensi tidak tersedia.');
     else {var price=Number(o.reference_price);line('Estimasi biaya pembelian: '+mm05Rupiah(bars.length*price)+'.',true);}
+    if(costContent){while(cutGroup.nextSibling)costContent.appendChild(cutGroup.nextSibling);}
     if(mode==='join')line('PERINGATAN: simulasi tidak memasukkan overlap, bahan penguat, kekuatan sambungan, atau biaya pengelasan. Wajib verifikasi teknis Production sebelum digunakan.',true);
     line('Sisa teoritis belum menjadi stok; pola potong harus diverifikasi Production.');
+    var cutContent=cutGroup.querySelector('.sjr-compact-content');
+    if(cutContent){while(cutGroup.nextSibling)cutContent.appendChild(cutGroup.nextSibling);}
   }
   function mm05BarUi(row,isBar){
     var box=row.querySelector('[data-v6-sizes]');if(!box)return;
@@ -1160,10 +1200,25 @@ html[data-bs-sidebar="folded-hover"] body.sjr-folded-hover > .page > aside.navba
     box.querySelectorAll('.v6-size-row').forEach(function(r){var w=r.querySelector('.v6-width');if(w){w.closest('label').style.display=isBar?'none':'';w.disabled=isBar;}});
     var margin=box.querySelector('.v7-margin');if(margin){var label=margin.closest('label');if(label)label.childNodes[0].textContent=isBar?'Margin ujung batang (cm)':'Margin tepi lembar (cm)';}
   }
+
+  // SJR_COMPACT_PRODUCTION_WORKSPACE_V1: presentation only; retain existing nodes and handlers.
+  function compactGroup(result,node,key,title,meta){
+    var group=document.createElement('details');group.className='sjr-compact-group sjr-compact-calc';group.dataset.compactKey=key;
+    group.open=!!(result._sjrCompactOpen&&result._sjrCompactOpen[key]);
+    var head=document.createElement('summary');head.className='sjr-compact-head';
+    var icon=document.createElement('span');icon.className='sjr-compact-icon';icon.setAttribute('aria-hidden','true');icon.textContent=key==='cut'?'✂':'▤';head.appendChild(icon);
+    var copy=document.createElement('span');copy.className='sjr-compact-copy';var label=document.createElement('b');label.textContent=title;copy.appendChild(label);
+    var sub=document.createElement('span');sub.className='sjr-compact-meta';sub.textContent=meta||'Lihat rincian';copy.appendChild(sub);head.appendChild(copy);group.appendChild(head);
+    var content=document.createElement('div');content.className='sjr-compact-content';group.appendChild(content);
+    if(node.parentNode===result)result.insertBefore(group,node);else result.appendChild(group);content.appendChild(node);
+    return group;
+  }
+
   function recalcMaterial(row){
     var result=row.querySelector('.mm05-calculation');if(!result)return;
     var select=row.querySelector('.mm05-select'),o=mm05Catalog.find(function(x){return String(x.id)===select.value});
     var fmt=function(n){return Number(n).toLocaleString('id-ID',{maximumFractionDigits:2});};
+    result._sjrCompactOpen=Object.fromEntries(Array.from(result.querySelectorAll('details[data-compact-key]')).map(function(d){return [d.dataset.compactKey,d.open];}));
     result.replaceChildren();var line=function(s,bold){var d=document.createElement('div');if(bold){var strong=document.createElement('strong');strong.textContent=s;d.appendChild(strong);}else d.textContent=s;result.appendChild(d);};
     if(!o){line('Pilih material MM-05 untuk menghitung kebutuhan lembar.');return;}
     var category=row.querySelector('[data-material-category]');if(mm05IsBar(o)){mm05BarCalc(row,o,result,line);return;}if(!category||category.value!=='sheet'){line('Kalkulator lembar hanya berlaku untuk kategori lembaran/plat.');return;}
@@ -1230,7 +1285,7 @@ html[data-bs-sidebar="folded-hover"] body.sjr-folded-hover > .page > aside.navba
     sizes.forEach(function(x,i){sizeRow([String(i+1),fmt(x.p)+' × '+fmt(x.l),x.q+' pcs'],false);});
     summary.appendChild(table);
     if(priceAvailable){var costs=document.createElement('div');costs.style.cssText='border-top:1px solid #e1eaf6;padding-top:10px;margin-bottom:10px';var costsTitle=document.createElement('strong');costsTitle.style.cssText='font-size:11px;display:block;margin-bottom:7px';costsTitle.textContent='Rincian Estimasi Biaya';costs.appendChild(costsTitle);function costLine(k,v){var r=document.createElement('div');r.style.cssText='display:flex;justify-content:space-between;gap:10px;font-size:11px;padding:4px 0;flex-wrap:wrap';var a=document.createElement('span');a.style.color='#637996';a.textContent=k;var b=document.createElement('strong');b.textContent=v;r.appendChild(a);r.appendChild(b);costs.appendChild(r);}costLine('Nilai proporsional area potongan',mm05Rupiah(consumed));costLine('Selisih nilai teoritis',mm05Rupiah(Math.max(0,purchase-consumed)));summary.appendChild(costs);}
-    result.appendChild(summary);
+    compactGroup(result,summary,'cost','Estimasi Biaya Material',priceAvailable?'Pembelian '+mm05Rupiah(purchase)+' · Terpakai '+mm05Rupiah(consumed)+' · Sisa '+mm05Rupiah(Math.max(0,purchase-consumed)):'Harga referensi belum tersedia');
     renderV63Layout(row,result,sheets,sz,{kerf:kerf,margin:margin});
   }
   document.addEventListener('change',function(e){if(e.target.matches('.mm05-join-mode')){var r=e.target.closest('.dynamic-material-row');if(r)recalcMaterial(r);}});
@@ -1913,11 +1968,26 @@ function init(){
  var buttons=Array.from(tabs.querySelectorAll('[data-sjr-v6-item]'));
  if(!cards.length||cards.length!==buttons.length)return;
  tabs.dataset.ready='1';
+ var shell=tabs.closest('.sjr-pnav-shell'), prev=shell.querySelector('[data-pnav-prev]'), next=shell.querySelector('[data-pnav-next]'), counter=shell.querySelector('[data-pnav-counter]');
+ var selected=-1, animation=null;
  function activate(index,focus){
+  if(index<0||index>=buttons.length)return;
+  var old=selected, reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(animation){animation.cancel();animation=null;}
   cards.forEach(function(card,i){card.classList.toggle('sjr-v6-active',i===index);card.classList.toggle('sjr-v6-inactive',i!==index);if(i===index)card.open=true;});
   buttons.forEach(function(btn,i){btn.setAttribute('aria-selected',String(i===index));btn.tabIndex=i===index?0:-1;});
-  if(focus){buttons[index].focus({preventScroll:true});tabs.scrollIntoView({block:'start',behavior:'smooth'});}
+  selected=index;prev.disabled=index===0;next.disabled=index===buttons.length-1;
+  counter.textContent=`Item ${index+1} dari ${buttons.length}`;
+  var tab=buttons[index], a=tab.getBoundingClientRect(), b=tabs.getBoundingClientRect();
+  var delta=a.left<b.left?a.left-b.left-2:a.right>b.right?a.right-b.right+2:0;
+  if(delta)tabs.scrollBy({left:delta,behavior:focus&&!reduced?'smooth':'instant'});
+  if(focus)tab.focus({preventScroll:true});
+  if(focus&&old>=0&&old!==index&&!reduced&&cards[index].animate){
+   animation=cards[index].animate([{transform:`translateX(${index>old?42:-42}px)`,opacity:.15},{transform:'translateX(0)',opacity:1}],{duration:280,easing:'cubic-bezier(.22,.61,.36,1)'});
+  }
  }
+ prev.addEventListener('click',function(){activate(selected-1,true)});
+ next.addEventListener('click',function(){activate(selected+1,true)});
  var active=cards.findIndex(function(card){return card.open});if(active<0)active=0;
  cards.forEach(function(card,i){
   var body=card.querySelector('.item-body');if(!body)return;
@@ -2036,16 +2106,17 @@ function init(){
  if(!tabs||tabs.closest('.sjr-v6-unified-workspace'))return;
  var cards=Array.from(document.querySelectorAll('details.item-card'));
  if(!cards.length||cards.length!==tabs.querySelectorAll('[data-sjr-v6-item]').length)return;
- var parent=tabs.parentElement;
+ var shell=tabs.closest('.sjr-pnav-shell');
+ var parent=shell.parentElement;
  if(!parent||cards.some(function(card){return card.parentElement!==parent}))return;
  // Only relocate contiguous item cards; do not disturb unrelated page elements.
- var node=tabs.nextElementSibling;
+ var node=shell.nextElementSibling;
  for(var i=0;i<cards.length;i++){
   if(node!==cards[i])return;
   node=node.nextElementSibling;
  }
  var wrapper=document.createElement('div');wrapper.className='sjr-v6-unified-workspace';
- parent.insertBefore(wrapper,tabs);wrapper.appendChild(tabs);
+ parent.insertBefore(wrapper,shell);wrapper.appendChild(shell);
  cards.forEach(function(card){wrapper.appendChild(card)});
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
@@ -2096,9 +2167,16 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     next.textContent = '›';
     next.title = 'Material berikutnya';
 
+    var addButton = document.createElement('button');
+    addButton.type = 'button';
+    addButton.className = 'sjr-material-dropdown-add';
+    addButton.textContent = '+ Tambah Material';
+    addButton.title = 'Tambah material baru';
+
     nav.appendChild(main);
     nav.appendChild(prev);
     nav.appendChild(next);
+    nav.appendChild(addButton);
 
     tabs.parentNode.insertBefore(nav, tabs);
 
@@ -2109,7 +2187,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
       currentButtons = Array.from(
         tabs.querySelectorAll('.sjr-v6-material-tab')
       ).filter(function (b) {
-        return b.isConnected;
+        return b.isConnected && !b.classList.contains('sjr-v6-add-material');
       });
 
       if (!currentButtons.length) {
@@ -2176,6 +2254,11 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
       activate(activeIndex + 1);
     });
 
+    addButton.addEventListener('click', function () {
+      var nativeAdd = tabs.querySelector('.sjr-v6-add-material');
+      if (nativeAdd) nativeAdd.click();
+    });
+
     // Amati perubahan jumlah dan status tab.
     var observer = new MutationObserver(function () {
       if (setup._refreshPending) return;
@@ -2223,6 +2306,154 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
 <script src="{{ asset('vendor/tabler-1.7.5/js/tabler.min.js') }}" defer></script>
 <script id="sjr-tabler-preview-safety">document.addEventListener('submit',function(event){event.preventDefault();event.stopImmediatePropagation();window.alert('Mode preview Tabler: penyimpanan dinonaktifkan. Gunakan halaman produksi untuk menyimpan.');},true);</script>
+<script id="sjr-compact-production-runtime">
+(function(){
+ 'use strict';
+ function update(row){
+  if(!row)return;
+  var panel=row.querySelector('.mm05-reference-panel'),ref=row.querySelector('.sjr-compact-reference .sjr-compact-meta');
+  if(panel&&ref){
+   var wanted=['Material / Varian','Ukuran lembar master','Ukuran','Ketebalan','Warna','Harga referensi'];var parts=[];
+   panel.querySelectorAll('strong').forEach(function(s){var prev=s.previousElementSibling;if(prev&&wanted.includes(prev.textContent.trim()))parts.push(s.textContent.trim());});
+   ref.textContent=parts.length?parts.join(' · '):(row.querySelector('.mm05-selected-label')?.value||'Lihat spesifikasi master');
+   if(panel.querySelector('[style*="#a02b23"]'))row.querySelector('.sjr-compact-reference').open=true;
+  }
+  var sizes=row.querySelector('.sjr-compact-sizes .sjr-compact-meta');
+  if(sizes){var rows=Array.from(row.querySelectorAll('.v6-size-row'));var filled=rows.filter(function(r){return Number(r.querySelector('.v6-qty')?.value)>0&&Number(r.querySelector('.v6-length')?.value)>0;});var qty=filled.reduce(function(n,r){return n+Number(r.querySelector('.v6-qty').value);},0);sizes.textContent=filled.length?filled.length+' ukuran · '+qty+' potongan':'Isi dimensi, jumlah dan kebutuhan material';}
+ }
+ function init(){
+  document.querySelectorAll('.dynamic-material-row').forEach(update);
+  // Store only accordion UI state for the submitted item, not form values.
+  var storageKey='sjr:compact:open:v1';
+  function groupKey(d){var row=d.closest('.dynamic-material-row');if(!row)return 'preview';var field=row.querySelector('[data-material-category]');var kind=d.dataset.compactKey||(d.classList.contains('sjr-compact-reference')?'reference':'sizes');return (field?field.name:'')+':'+kind;}
+  window.addEventListener('submit',function(e){var form=e.target;if(!form.matches('form[data-tech-form]')||e.defaultPrevented)return;var card=form.closest('details.item-card');if(!card)return;try{sessionStorage.setItem(storageKey,JSON.stringify({page:location.pathname+location.search,item:card.id,at:Date.now(),groups:Array.from(card.querySelectorAll('details.sjr-compact-group')).map(function(d){return [groupKey(d),d.open];})}));}catch(_){}},true);
+  function restore(){var state;try{state=JSON.parse(sessionStorage.getItem(storageKey)||'null');sessionStorage.removeItem(storageKey);}catch(_){return;}if(!state||state.page!==location.pathname+location.search||Date.now()-state.at>300000)return;var card=document.getElementById(state.item);if(!card)return;var groups=new Map(state.groups);card.querySelectorAll('details.sjr-compact-group').forEach(function(d){var key=groupKey(d);if(groups.has(key))d.open=groups.get(key);});}
+  if(document.readyState==='complete')restore();else window.addEventListener('load',restore,{capture:true,once:true});
+  document.addEventListener('input',function(e){update(e.target.closest('.dynamic-material-row'));});
+  document.addEventListener('change',function(e){requestAnimationFrame(function(){update(e.target.closest('.dynamic-material-row'));});});
+  document.addEventListener('invalid',function(e){var p=e.target.closest('details.sjr-compact-group');while(p){p.open=true;p=p.parentElement.closest('details.sjr-compact-group');}},true);
+  var pending=new Set(),scheduled=false;
+  var observer=new MutationObserver(function(records){records.forEach(function(r){var el=r.target.nodeType===1?r.target:r.target.parentElement;if(!el||el.closest('.sjr-compact-head'))return;var row=el.closest('.dynamic-material-row');if(row)pending.add(row);});if(pending.size&&!scheduled){scheduled=true;requestAnimationFrame(function(){scheduled=false;pending.forEach(update);pending.clear();});}});
+  document.querySelectorAll('tbody[data-rows="materials"]').forEach(function(el){observer.observe(el,{childList:true,subtree:true,characterData:true});});
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+})();
+</script>
+<script id="sjr-compact-preview-animation-v1">
+(function(){
+  const running=new WeakMap();
+  document.addEventListener('click',function(e){
+    const head=e.target.closest('details.sjr-compact-group > summary.sjr-compact-head');
+    if(!head || e.defaultPrevented || e.target.closest('a,button,input,select,textarea'))return;
+    const panel=head.parentElement;
+    if(panel.classList.contains('sjr-compact-calc') && window.CSS &&
+       CSS.supports('selector(details::details-content)') &&
+       CSS.supports('interpolate-size','allow-keywords') &&
+       CSS.supports('transition-behavior','allow-discrete'))return;
+    if(!panel.animate || matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    e.preventDefault();
+    const previous=running.get(panel);
+    const opening=previous ? !previous.opening : !panel.open;
+    const start=panel.getBoundingClientRect().height;
+    if(previous)previous.animation.cancel();
+    panel.style.height='auto';
+    panel.style.overflow='hidden';
+    panel.open=true;
+    let end=panel.getBoundingClientRect().height;
+    if(!opening){
+      panel.open=false;
+      end=panel.getBoundingClientRect().height;
+      panel.open=true;
+    }
+    panel.style.height=start+'px';
+    panel.classList.add('sjr-preview-moving');
+    const animation=panel.animate([{height:start+'px'},{height:end+'px'}],{
+      duration:280,easing:'cubic-bezier(.22,.61,.36,1)',fill:'both'
+    });
+    const state={animation,opening};running.set(panel,state);
+    animation.onfinish=function(){
+      if(running.get(panel)!==state)return;
+      panel.open=opening;
+      panel.style.removeProperty('height');
+      panel.style.removeProperty('overflow');
+      panel.classList.remove('sjr-preview-moving');
+      running.delete(panel);
+      animation.cancel();
+    };
+  },true);
+})();
+</script>
+<style id="sjr-static-item-header-v1-css">
+.sjr-v6-ready details.item-card > summary.sjr-static-item-header {cursor:default!important;outline:none!important;box-shadow:none!important;list-style:none!important;pointer-events:none!important}
+.sjr-v6-ready details.item-card > summary.sjr-static-item-header::-webkit-details-marker {display:none!important}
+.sjr-v6-ready details.item-card > summary.sjr-static-item-header::marker {content:''}
+.sjr-v6-ready details.item-card > summary.sjr-static-item-header .item-right > small {display:none!important}
+.sjr-v6-ready details.item-card > summary.sjr-static-item-header::after {display:none!important}
+</style>
+<script id="sjr-static-item-header-v1">
+(function(){
+'use strict';
+const selector='details.item-card > summary.sjr-static-item-header';
+function init(){
+ document.querySelectorAll(selector).forEach(function(head){
+  if(!head.closest('.sjr-v6-ready'))return;
+  head.tabIndex=-1;
+  head.setAttribute('role','heading');head.setAttribute('aria-level','3');
+ });
+}
+function stop(e){
+ const head=e.target.closest(selector);
+ if(!head || !head.closest('.sjr-v6-ready'))return;
+ if(e.type==='keydown' && e.key!=='Enter' && e.key!==' ')return;
+ e.preventDefault();e.stopPropagation();
+}
+document.addEventListener('click',stop,true);
+document.addEventListener('keydown',stop,true);
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+window.addEventListener('load',init,{once:true});
+})();
+</script>
+<script id="sjr-smart-accordion-auto-scroll-v1">
+(function(){
+'use strict';
+const selectors='details.sjr-compact-preview > summary.sjr-compact-head, details.sjr-compact-reference > summary.sjr-compact-head, details.sjr-compact-sizes > summary.sjr-compact-head, details.sjr-compact-calc > summary.sjr-compact-head, .sjr-pc-toggle, .sjr-cpb-toggle';
+let timer=0, generation=0;
+function cancel(){clearTimeout(timer);generation++;}
+function scrollParent(el){
+ for(let p=el.parentElement;p&&p!==document.body&&p!==document.documentElement;p=p.parentElement){
+  if(/^(auto|scroll|overlay)$/.test(getComputedStyle(p).overflowY)&&p.scrollHeight>p.clientHeight+2)return p;
+ }
+ return document.scrollingElement||document.documentElement;
+}
+function center(el){
+ if(!el.isConnected||!el.getClientRects().length)return;
+ const sc=scrollParent(el), page=sc===document.scrollingElement||sc===document.documentElement||sc===document.body;
+ const rect=el.getBoundingClientRect(), origin=page?0:sc.getBoundingClientRect().top+sc.clientTop;
+ const h=page?window.innerHeight:sc.clientHeight;
+ const top=Math.max(0,Math.min(sc.scrollHeight-sc.clientHeight,sc.scrollTop+rect.top+rect.height/2-origin-h*.2));
+ if(Math.abs(top-sc.scrollTop)<4)return;
+ const behavior=matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth';
+ if(page)window.scrollTo({top,behavior});else sc.scrollTo({top,behavior});
+}
+for(const name of ['wheel','touchstart','pointerdown'])document.addEventListener(name,cancel,{capture:true,passive:true});
+document.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','PageUp','PageDown','Home','End'].includes(e.key))cancel();},true);
+document.addEventListener('click',e=>{
+ if(!e.isTrusted||!(e.target instanceof Element))return;
+ const trigger=e.target.closest(selectors);if(!trigger)return;
+ const nested=e.target.closest('a,button,input,select,textarea');if(nested&&nested!==trigger)return;
+ cancel();const token=generation;
+ // Wait for the existing 280ms disclosure transition, then measure actual geometry.
+ timer=setTimeout(()=>{if(token!==generation)return;requestAnimationFrame(()=>{if(token!==generation)return;
+  const target=trigger.matches('.sjr-pc-toggle')?trigger.closest('.section-title')||trigger:trigger;
+  center(target);
+ });},matchMedia('(prefers-reduced-motion: reduce)').matches?0:310);
+},true);
+})();
+</script>
+
+
+
+
 </body></html>
 <style id="sjr-v6-2-picker-only">
 .dynamic-material-row.mm05-awaiting-selection .mm05-legacy-name,
@@ -2322,4 +2553,106 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     gap:12px;
   }
 }
+
+/* SJR_TECH_MINIMAL_UNDERLINE_V1 */
+.sjr-v6-unified-workspace .inline-tech .sjr-v6-subtabs.sjr-v6-subtabs {
+  display:grid!important; grid-template-columns:repeat(4,minmax(0,1fr))!important;
+  width:100%!important; flex:0 0 100%!important; gap:0!important;
+  align-items:stretch!important; padding:0!important; margin:8px 0 0!important;
+  background:transparent!important; border:0!important; border-bottom:1px solid #e1e8f2!important;
+  border-radius:0!important; box-shadow:none!important; overflow:visible!important;
+}
+.sjr-v6-unified-workspace .inline-tech .sjr-v6-subtabs.sjr-v6-subtabs > .sjr-v6-subtab {
+  position:relative!important; display:flex!important; align-items:center!important; justify-content:center!important;
+  width:100%!important; min-width:0!important; min-height:44px!important;
+  padding:10px 4px 12px!important; margin:0!important; gap:7px!important;
+  border:0!important; border-bottom:3px solid transparent!important; border-radius:0!important;
+  box-shadow:none!important; background:transparent!important; color:#526984!important;
+  font-size:13px!important; font-weight:500!important; line-height:1.35!important; white-space:normal!important;
+  transition:color .18s ease,border-color .18s ease!important;
+}
+.sjr-v6-unified-workspace .inline-tech .sjr-v6-subtabs.sjr-v6-subtabs > .sjr-v6-subtab:hover {color:#245eaa!important;background:transparent!important;}
+.sjr-v6-unified-workspace .inline-tech .sjr-v6-subtabs.sjr-v6-subtabs > .sjr-v6-subtab[aria-selected="true"] {
+  background:transparent!important; color:#2563c5!important; border-color:#3479d6!important;
+  font-weight:650!important; box-shadow:none!important;
+}
+.sjr-v6-unified-workspace .inline-tech .sjr-v6-subtabs.sjr-v6-subtabs > .sjr-v6-subtab[aria-selected="true"]::after {content:none!important;display:none!important;}
+.sjr-v6-unified-workspace .inline-tech .sjr-v6-subtabs.sjr-v6-subtabs > .sjr-v6-subtab .sjr-v6-subtab-icon {font-size:16px!important;opacity:1!important;flex-shrink:0;}
+.sjr-v6-unified-workspace .inline-tech .sjr-v6-subtabs.sjr-v6-subtabs > .sjr-v6-subtab:focus-visible {outline:2px solid #2563eb!important;outline-offset:-3px!important;}
+@media(max-width:520px){
+ .sjr-v6-unified-workspace .inline-tech .sjr-v6-subtabs.sjr-v6-subtabs > .sjr-v6-subtab {flex-direction:column!important;gap:5px!important;font-size:11px!important;padding:9px 2px!important;}
+}
+@media(prefers-reduced-motion:reduce){.sjr-v6-unified-workspace .inline-tech .sjr-v6-subtabs.sjr-v6-subtabs > .sjr-v6-subtab {transition:none!important;}}
+
+
+/* SJR_COMPACT_PRODUCTION_WORKSPACE_V1 */
+.item-card details.sjr-compact-group{display:block;margin:8px 0;border:1px solid #dbe5f2;border-radius:8px;background:#fff;min-width:0;overflow:visible}
+.item-card details.sjr-compact-group>summary.sjr-compact-head{display:flex!important;align-items:center!important;gap:10px!important;list-style:none!important;padding:10px 12px!important;min-height:46px;background:#f3f6fb!important;border:0!important;border-radius:7px!important;color:#203b61!important;cursor:pointer;box-shadow:none!important;text-align:left!important}
+.item-card details.sjr-compact-group>summary::-webkit-details-marker{display:none}
+.sjr-compact-head:after{content:'⌄';margin-left:auto;color:#41658f;font-size:17px;flex-shrink:0}
+.sjr-compact-group[open]>summary.sjr-compact-head:after{content:'⌃'}
+.sjr-compact-group[open]>summary.sjr-compact-head{border-radius:7px 7px 0 0!important;border-bottom:1px solid #dbe5f2!important}
+.sjr-compact-head:focus-visible{outline:2px solid #3479d6;outline-offset:2px}
+.sjr-compact-head .sjr-compact-copy{display:block;flex:1;min-width:0}
+.sjr-compact-head .sjr-compact-copy b{display:block;font-size:12px;font-weight:700;line-height:1.45}
+.sjr-compact-head .sjr-compact-meta{display:block;color:#597391;font-size:11px;font-weight:400;line-height:1.5;overflow-wrap:anywhere}
+.sjr-compact-head .sjr-compact-icon{width:24px;flex:0 0 24px;text-align:center;font-size:17px;color:#416b9b}
+.sjr-compact-content{padding:10px 12px;min-width:0;max-width:100%}
+.sjr-compact-reference{grid-column:1/-1}
+.sjr-compact-reference .mm05-reference-panel{margin:0!important}
+.sjr-compact-reference:not([open]) .mm05-reference-panel{display:none!important}
+.sjr-compact-reference:has(.mm05-reference-panel[style*="display: none"]),.sjr-is-new-request .sjr-compact-reference,.mm05-awaiting-selection .sjr-compact-reference{display:none!important}
+.mm05-awaiting-selection .sjr-compact-sizes{display:none!important}
+.sjr-compact-sizes .v6-sizes{margin:0!important}
+.sjr-compact-preview .sjr-hp-image{max-height:200px!important}
+.sjr-compact-preview .sjr-hp-image img{max-height:200px!important;object-fit:contain!important}
+.sjr-compact-calc .sjr-sheet-summary,.sjr-compact-calc .sjr-manual-nesting,.sjr-compact-calc .mm05-bar-plan{margin:0!important}
+.item-card .mm05-calculation:has(.sjr-compact-calc){background:transparent!important;border:0!important;padding:0!important;margin:8px 0!important}
+/* sjr-compact-preview-animation-v1 */
+.sjr-compact-preview.sjr-preview-moving { overflow-anchor: none; box-sizing: border-box; }
+html:has(.sjr-compact-preview.sjr-preview-moving) { overflow-anchor: none; }
 </style>
+<style id="sjr-material-accordion-polish-v1">
+/* Remove the redundant divider between size and cost groups. */
+#sjr-unified-production .inline-tech .dynamic-material-row .mm05-calculation,
+.item-card .dynamic-material-row .mm05-calculation:has(.sjr-compact-calc) {
+ border:0!important; border-top:0!important; padding:0!important; margin:8px 0!important;
+}
+/* Preserve name input for submission and explicit new-material requests. */
+.item-card .dynamic-material-row:not(.sjr-is-new-request) .mm05-legacy-name {display:none!important;}
+.sjr-compact-group.sjr-preview-moving {overflow-anchor:none;box-sizing:border-box;}
+html:has(.sjr-compact-group.sjr-preview-moving) {overflow-anchor:none;}
+</style>
+<style id="sjr-material-accordion-polish-v2">
+/* One 8px gutter between material disclosure cards, including nested calculation cards. */
+.item-card .dynamic-material-row .dynamic-material-grid:has(> .sjr-compact-reference),
+#sjr-unified-production .inline-tech .dynamic-material-row .dynamic-material-grid:has(> .sjr-compact-reference) {
+  margin-bottom:8px!important;
+}
+.item-card .dynamic-material-row details.sjr-compact-reference,
+.item-card .dynamic-material-row details.sjr-compact-sizes,
+.item-card .dynamic-material-row .mm05-calculation > details.sjr-compact-calc {
+  margin:0!important;
+}
+.item-card .dynamic-material-row .mm05-calculation:has(> .sjr-compact-calc),
+#sjr-unified-production .inline-tech .dynamic-material-row .mm05-calculation:has(> .sjr-compact-calc) {
+  margin:8px 0 0!important; padding:0!important; border:0!important;
+}
+.item-card .dynamic-material-row .mm05-calculation > details.sjr-compact-calc ~ details.sjr-compact-calc {
+  margin-top:8px!important;
+}
+/* Browser-native disclosure transitions survive dynamic calculator rendering. */
+@supports selector(details::details-content) and (interpolate-size: allow-keywords) and (transition-behavior: allow-discrete) {
+  .item-card details.sjr-compact-calc { interpolate-size:allow-keywords; overflow-anchor:none; }
+  .item-card details.sjr-compact-calc::details-content {
+    block-size:0; opacity:0; overflow:clip;
+    transition:block-size 280ms cubic-bezier(.22,.61,.36,1), opacity 280ms ease, content-visibility 280ms allow-discrete;
+  }
+  .item-card details.sjr-compact-calc[open]::details-content { block-size:auto; opacity:1; }
+  @media (prefers-reduced-motion: reduce) {
+    .item-card details.sjr-compact-calc::details-content { transition:none; }
+  }
+}
+</style>
+
+

@@ -23,7 +23,7 @@ class MmSjrMaterialCatalog
             $option = $this->snapshot($variant);
             $candidates = $prices->get($variant->id, collect())->flatten(1)
                 ->filter(fn ($p) => $p->currency === 'IDR')
-                ->sortByDesc('effective_from');
+                ->sortBy([['effective_from', 'desc'], ['id', 'desc']]);
             $price = $candidates->first();
 
             // conversion_factor = number of base units represented by one price unit.

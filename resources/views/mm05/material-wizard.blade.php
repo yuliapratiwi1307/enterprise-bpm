@@ -145,12 +145,17 @@
 
  <form method="POST" action="{{ route('mm05.materials.wizard.store', request()->boolean('modal') ? ['modal' => 1] : []) }}" id="materialWizard">
  @csrf
+ @php $isMaterialDraft = (bool) old('save_as_draft', $draftMode ?? false); @endphp
+ @if($isMaterialDraft)
+  <input type="hidden" name="save_as_draft" value="1">
+  <p class="mm-help">Draft disimpan sebagai material tidak aktif. Supplier dan harga dapat dilengkapi setelah pemeriksaan.</p>
+ @endif
  <div class="mm-card">
   <section class="mm-identity-section">
    <h2>Identitas Material</h2>
    <p class="mm-help">Masukkan nama dan kategori material. Kode material dibuat otomatis oleh sistem.</p>
    <div class="mm-grid">
-    <div class="mm-field"><label>Nama Material *</label><input name="name" value="{{ old('name', $duplicateSource?->name) }}" required placeholder="Contoh: Stainless Steel SS304"></div>
+    <div class="mm-field"><label>Nama Material *</label><input name="name" value="{{ old('name', $duplicateSource?->name ?? ($isMaterialDraft ? ($draftName ?? '') : '')) }}" required placeholder="Contoh: Stainless Steel SS304"></div>
     <div class="mm-field"><label>Kategori *</label>
      <select name="category_id" id="category_id" required>
       <option value="">Pilih kategori</option>
@@ -192,13 +197,13 @@
    </div>
   </section>
 
-  <section class="mm-section mm-supplier-section">
+  <section class="mm-section mm-supplier-section" @if($isMaterialDraft) hidden @endif>
    <h2>Supplier</h2>
    <p class="mm-help">Opsional. Harga dicatat langsung berdasarkan konfirmasi Procurement melalui WhatsApp, telepon, email, atau media lain.</p>
    <div class="mm-choice">
-    <label><input type="radio" name="supplier_mode" value="existing" @checked(old('supplier_mode', $duplicateSource ? 'none' : 'existing') === 'existing')> Pilih supplier terdaftar</label>
+    <label><input type="radio" name="supplier_mode" value="existing" @checked(!$isMaterialDraft && old('supplier_mode', $duplicateSource ? 'none' : 'existing') === 'existing')> Pilih supplier terdaftar</label>
     <label><input type="radio" name="supplier_mode" value="new" @checked(old("supplier_mode") === "new")> Daftarkan supplier baru</label>
-    <label><input type="radio" name="supplier_mode" value="none" @checked(old('supplier_mode', $duplicateSource ? 'none' : 'existing') === 'none')> Belum menentukan supplier</label>
+    <label><input type="radio" name="supplier_mode" value="none" @checked($isMaterialDraft || old('supplier_mode', $duplicateSource ? 'none' : 'existing') === 'none')> Belum menentukan supplier</label>
    </div>
 
    <div id="existingSupplier" class="mm-field">
@@ -236,7 +241,7 @@
   </section>
 
   
-  <div class="mm-actions" style="grid-column:1/-1"><a class="mm-btn mm-secondary" href="{{ route('mm05.materials.index') }}">Batal</a><button class="mm-btn mm-primary" type="submit">Simpan Material</button></div>
+  <div class="mm-actions" style="grid-column:1/-1"><a class="mm-btn mm-secondary" href="{{ route('mm05.materials.index') }}">Batal</a><button class="mm-btn mm-primary" type="submit">{{ $isMaterialDraft ? 'Simpan Draft' : 'Simpan Material' }}</button></div>
  </div>
  </form>
 </div>

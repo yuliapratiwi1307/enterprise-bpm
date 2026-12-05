@@ -2,10 +2,11 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light">
     <title>@yield('title', 'Enterprise BPM')</title>
-    <link rel="stylesheet" href="{{ asset('css/app.css') }}?v=ui01">
+    <link rel="stylesheet" href="{{ asset('css/app.css') }}?v=ui06">
     {{-- UI-03: route-scoped visual styling for PROD-02 --}}
     @if(request()->routeIs('prod02.*'))
         <link rel="stylesheet" href="{{ asset('css/ui03_prod02.css') }}">
@@ -91,10 +92,83 @@ details.app-notification[open] .app-notification-panel.is-closing {
 }
 </style>
 
+
+<!-- ENTERPRISE_BPM_BOOTSTRAP_ICONS_V1 -->
+<!-- ENTERPRISE_BPM_BOOTSTRAP_ICONS_REPAIR_V2 -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+
+<style id="enterprise-bootstrap-icons-repair-v2">
+.app-bootstrap-icon{display:inline-block!important;font-family:bootstrap-icons!important;font-style:normal!important;font-weight:normal!important;line-height:1!important;vertical-align:-.125em; speak:none}
+.nav-icon .app-bootstrap-icon{font-size:1.05rem!important;min-width:1em;min-height:1em}
+button .app-bootstrap-icon,a .app-bootstrap-icon{pointer-events:none}
+.sjr-history-icon .app-bootstrap-icon{font-size:1.05rem!important}
+</style>
+<style>/* SJR_EXPLICIT_BOOTSTRAP_ICONS_V4 */
+.sjr-explicit-bi{display:inline-flex!important;align-items:center;justify-content:center;font-size:16px!important;line-height:1!important;font-weight:400!important;flex-shrink:0;color:inherit;vertical-align:middle;pointer-events:none}
+.app-notification>summary>.sjr-explicit-bi,.sms-header-v1__bell>.sjr-explicit-bi{font-size:19px!important}
+</style>
+<style>
+/* SJR_SMART_BELL_V1 */
+@keyframes sjrSmartBellRing {0%,40%,100%{transform:rotate(0)}5%,15%,25%,35%{transform:rotate(15deg)}10%,20%,30%{transform:rotate(-15deg)}}
+.topbar .app-notification > summary,
+.topbar .logout-form .workspace-logout {
+    display:grid;
+    place-items:center;
+    width:42px;
+    height:42px;
+    min-height:42px;
+    padding:0;
+    border:0;
+    background:transparent;
+    box-shadow:none;
+    color:#36577f;
+    cursor:pointer;
+}
+.topbar .app-notification > summary:hover,
+.topbar .logout-form .workspace-logout:hover { color:#174d91; }
+.topbar .app-notification > summary > .workspace-bell { width:19px; height:19px; }
+.topbar .workspace-logout > .sjr-explicit-bi { font-size:19px!important; }
+.topbar .app-notification-count { top:0; right:0; }
+.app-notification summary.sjr-bell-unread > .workspace-bell,.sms-notification summary.sjr-bell-unread > .bi-bell,
+.app-notification summary:has(.app-notification-count) > .workspace-bell,.sms-notification summary:has(.sms-header-v1__count) > .bi-bell{display:inline-block;transform-origin:50% 12%;animation:sjrSmartBellRing 3s ease-in-out infinite;}
+@media(prefers-reduced-motion:reduce){.app-notification summary > .workspace-bell,.sms-notification summary > .bi-bell{animation:none!important;}}
+</style>
+@auth
+<script>
+(()=>{
+ const headers={'Accept':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]')?.content||''};
+ let revision=null,busy=false,pending=false;
+ function paint(d){
+  for(const [selector,cls,list,html] of [['.app-notification','app-notification-count','.app-notification-list',d.app],['.sms-notification','sms-header-v1__count','.sms-notification__list',d.sms]]){
+   document.querySelectorAll(selector).forEach(el=>{
+    const summary=el.querySelector('summary');if(!summary)return;
+    summary.classList.toggle('sjr-bell-unread',d.count>0);
+    summary.setAttribute('aria-label',`Notifikasi, ${d.count} belum dibaca`);
+    let badge=summary.querySelector('.'+cls);
+    if(d.count){if(!badge){badge=document.createElement('span');badge.className=cls;summary.append(badge);}badge.textContent=d.count;}else badge?.remove();
+    const small=el.querySelector('.app-notification-heading small,.sms-notification__head small');if(small)small.textContent=d.count+' belum dibaca';
+    const target=el.querySelector(list);if(target&&target.dataset.bellRevision!==d.revision){target.innerHTML=html;target.dataset.bellRevision=d.revision;}
+   });
+  }
+ }
+ async function refresh(){if(busy){pending=true;return;}busy=true;try{const r=await fetch('/sjr/smart-bell/status',{credentials:'same-origin',headers,cache:'no-store'});if(r.ok)paint(await r.json());}catch(e){console.warn('Notification sync unavailable',e);}finally{busy=false;if(pending){pending=false;refresh();}}}
+ let last='',generation=0;
+ window.sjrSmartBellOpened=async function(scope,job,item,number){
+  if(!scope||(!job&&!number)){last='';generation++;return;}
+  const key=[scope,job,item,number].join('|');if(key===last)return;last=key;const g=++generation;
+  try{const r=await fetch('/sjr/smart-bell/opened',{method:'POST',credentials:'same-origin',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({scope,job_id:job||null,item_id:item||null,job_number:number||null})});if(!r.ok)throw Error('HTTP '+r.status);refresh();}catch(e){if(g===generation)last='';console.warn('Notification read sync unavailable',e);}
+ };
+ function ready(){refresh();const q=new URLSearchParams(location.search);if(q.get('production_job'))window.sjrSmartBellOpened('production',null,null,q.get('production_job'));else if(q.get('procurement_job'))window.sjrSmartBellOpened('procurement',null,null,q.get('procurement_job'));}
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ready,{once:true});else ready();
+ setInterval(()=>{if(!document.hidden)refresh();},15000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
+})();
+</script>
+@endauth
 </head>
 <body>
 <div class="app-shell">
     <aside id="sms-sidebar" class="sidebar" aria-label="Navigasi utama">
+        @if(request()->routeIs('dashboard'))<div class="workspace-sidebar-heading">@endif
         <a class="brand" href="{{ route('dashboard') }}">
             <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><rect x="2" y="2" width="12" height="12" rx="3" fill="currentColor" opacity=".95"/><rect x="18" y="2" width="12" height="12" rx="3" fill="currentColor" opacity=".52"/><rect x="2" y="18" width="12" height="12" rx="3" fill="currentColor" opacity=".52"/><rect x="18" y="18" width="12" height="12" rx="3" fill="currentColor" opacity=".95"/></svg></span>
             <span>
@@ -102,6 +176,13 @@ details.app-notification[open] .app-notification-panel.is-closing {
                 <span class="brand-caption">Operations Workspace</span>
             </span>
         </a>
+            @if(request()->routeIs('dashboard'))
+                <button class="workspace-sidebar-toggle" type="button" data-preserve-svg aria-controls="sms-sidebar" aria-expanded="true"
+                    aria-label="Ringkas menu utama" title="Ringkas menu utama">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg>
+                </button>
+            </div>
+            @endif
 
         <nav aria-label="Modul">
             <p class="nav-label">MENU UTAMA</p>
@@ -144,15 +225,15 @@ details.app-notification[open] .app-notification-panel.is-closing {
                         </div>
                     </div>
                 @endif
-                @if (($canAccessProduction ?? request()->routeIs('prod02.*')) || ($canAccessProd03 ?? false) || ($canAccessProd04 ?? false))
-                    <a class="nav-link" href="{{ route('prod04.index') }}" @if(request()->routeIs('prod04.*')) aria-current="page" @endif>
-    <span class="nav-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-            <path d="M3 7h18v13H3zM8 7V4h8v3M3 12h18"/>
-        </svg>
-    </span>
-    <span>Production</span>
-</a>
+                @if(auth()->user()?->roles()->where('code','PROCUREMENT')->exists())
+                    <a class="nav-link" href="{{ route('dashboard',['workspace'=>'procurement']) }}" @if(request()->query('workspace')==='procurement') aria-current="page" @endif><span class="nav-icon" aria-hidden="true"><i class="bi bi-briefcase"></i></span><span>Job Workspace</span></a>
+                @endif
+                {{-- SJR_UNIFIED_PRODUCTION_V3 --}}
+                @if(auth()->user()?->roles()->whereIn('code', \App\Http\Controllers\SjrMultiItemHandoffController::PRODUCTION_ROLES)->exists())
+                    <a class="nav-link" href="{{ route('dashboard', ['workspace' => 'production']) }}" @if(request()->routeIs('dashboard') && (request()->query('workspace') === 'production' || request()->has('production_job') || !auth()->user()->roles()->whereIn('code', ['MARKETING','DESIGNER'])->exists())) aria-current="page" @endif>
+                        <span class="nav-icon" aria-hidden="true"><i class="bi bi-briefcase sjr-explicit-bi" aria-hidden="true"></i></span>
+                        <span>{{ auth()->user()->roles()->whereIn('code', ['MARKETING','DESIGNER'])->exists() ? 'Job Workspace Produksi' : 'Job Workspace' }}</span>
+                    </a>
                 @endif
                 @if ($canAccessProd03Briefs ?? false)
                     <a class="nav-link" href="{{ route('dashboard') }}" @if(request()->routeIs('dashboard')) aria-current="page" @endif>
@@ -166,30 +247,10 @@ details.app-notification[open] .app-notification-panel.is-closing {
                     </a>
                 @endif
 
-                @if ($canAccessProd03Briefs ?? false)
-                    <a class="nav-link" href="{{ route('prod03.briefs.index') }}" @if(request()->routeIs('prod03.briefs.*') || (request()->routeIs('prod03.design-requests.*') && ($canAccessProd03Briefs ?? false))) aria-current="page" @endif>
-                        <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h8l4 4v14H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg></span>
-                        <span>Brief Marketing</span>
-                    </a>
-                @endif
                 @if ($canAccessProd03TaskPool ?? false)
                     <a class="nav-link" href="{{ route('prod03.task-pool.index') }}" @if(request()->routeIs('prod03.task-pool.*') || (request()->routeIs('prod03.design-requests.*') && ($canAccessProd03TaskPool ?? false))) aria-current="page" @endif>
                         <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 17 12-12 4 4L7 21H3zM13 7l4 4M15 19h6"/></svg></span>
                         <span>Task Pool Desain</span>
-                    </a>
-                @endif
-                @unless(request()->routeIs('prod02.*'))
-                @if ($canAccessProd03 ?? false)
-                    <a class="nav-link" href="{{ route('prod03.notifications.index') }}" @if(request()->routeIs('prod03.notifications.*')) aria-current="page" @endif>
-                        <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></span>
-                        <span>Notifikasi @if(($prod03UnreadNotificationCount ?? 0) > 0)<span class="status-badge status-review">{{ $prod03UnreadNotificationCount }}</span>@endif</span>
-                    </a>
-                @endif
-                @endunless
-                @if (($canAccessProd04 ?? false) || ($canAccessProd04Admin ?? false))
-                    <a class="nav-link" href="{{ route('prod04.index') }}" @if(request()->routeIs('prod04.*')) aria-current="page" @endif>
-                        <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/></svg></span>
-                        <span>Distribusi Brief</span>
                     </a>
                 @endif
             </div>
@@ -200,6 +261,28 @@ details.app-notification[open] .app-notification-panel.is-closing {
             <div><strong>Workspace aktif</strong><span>Enterprise BPM · Production</span></div>
         </div>
     </aside>
+    @if(request()->routeIs('dashboard'))
+        <script>
+            (() => {
+                const sidebar = document.getElementById('sms-sidebar');
+                const button = sidebar.querySelector('.workspace-sidebar-toggle');
+                for (const link of sidebar.querySelectorAll('.brand, .nav-link')) {
+                    const label = link.classList.contains('brand') ? 'Enterprise BPM' : link.textContent.trim();
+                    if (label) {
+                        link.setAttribute('aria-label', label);
+                        link.title = label;
+                    }
+                }
+                button.addEventListener('click', () => {
+                    const collapsed = sidebar.closest('.app-shell').classList.toggle('workspace-sidebar-collapsed');
+                    const label = collapsed ? 'Perluas menu utama' : 'Ringkas menu utama';
+                    button.setAttribute('aria-expanded', String(!collapsed));
+                    button.setAttribute('aria-label', label);
+                    button.title = label;
+                });
+            })();
+        </script>
+    @endif
 
     <div class="workspace">
             {{-- SMS_PROD02_HEADER_V1: isolated PROD-02 two-tier header --}}
@@ -215,16 +298,12 @@ details.app-notification[open] .app-notification-panel.is-closing {
                     </a>
                     <div class="sms-header-v1__right">
                         
-@if($canAccessProd03 ?? false)
+@if (auth()->check())
 <details class="sms-notification">
     <summary class="sms-header-v1__bell"
         aria-label="Notifikasi"
         title="Notifikasi">
-        <svg viewBox="0 0 24 24" aria-hidden="true"
-             fill="none" stroke="currentColor" stroke-width="1.8"
-             stroke-linecap="round" stroke-linejoin="round">
-            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>
-        </svg>
+        <i class="bi bi-bell sjr-explicit-bi" aria-hidden="true"></i>
         @if(($prod03UnreadNotificationCount ?? 0) > 0)
             <span class="sms-header-v1__count">
                 {{ $prod03UnreadNotificationCount }}
@@ -245,51 +324,11 @@ details.app-notification[open] .app-notification-panel.is-closing {
         </div>
 
         <div class="sms-notification__list">
-                        @forelse(($prod03RecentNotifications ?? []) as $notification)
-                <div class="sms-notification__item
-                    {{ $notification->read_at ? '' : 'is-unread' }}">
+@include('sjr.partials.smart-bell-sms')
 
-                    <span class="sms-notification__dot"></span>
-
-                    <div class="sms-notification__body">
-                        <strong>
-                            {{ str_replace('_', ' ', $notification->data['event'] ?? 'Update') }}
-                        </strong>
-                        <p>
-                            {{ $notification->data['message'] ?? 'Ada pembaruan pekerjaan.' }}
-                        </p>
-                        <small>
-                            {{ $notification->created_at?->diffForHumans() }}
-                        </small>
-                    </div>
-
-                    <details class="sms-notification__actions">
-                        <summary aria-label="Tindakan notifikasi">⋮</summary>
-                        <div>
-                            @if(!$notification->read_at)
-                                <form method="POST"
-                                    action="{{ route('prod03.notifications.read', $notification->id) }}">
-                                    @csrf
-                                    <button type="submit">Tandai dibaca</button>
-                                </form>
-                            @endif
-                        </div>
-                    </details>
-                </div>
-            @empty
-                <div class="sms-notification__empty">
-                    <span>♧</span>
-                    <strong>You're all caught up!</strong>
-                    <small>Belum ada notifikasi terbaru.</small>
-                </div>
-            @endforelse
         </div>
 
-        <a class="sms-notification__all"
-           href="{{ route('prod03.notifications.index') }}">
-            See All Notifications
-            <span>→</span>
-        </a>
+        
     </div>
 </details>
 <button
@@ -333,7 +372,7 @@ details.app-notification[open] .app-notification-panel.is-closing {
                 </div>
             </header>
             @else
-        <header class="topbar">
+        <header class="topbar @if(request()->routeIs('dashboard')) workspace-dashboard-header @endif">
             <div class="topbar-title">
                 <p class="eyebrow"><span class="crumb-root">Enterprise BPM</span><span class="crumb-separator" aria-hidden="true">/</span>@yield('eyebrow', 'Workspace')</p>
                 <h1 class="page-title">@yield('page-title', 'Workspace')</h1>
@@ -343,14 +382,13 @@ details.app-notification[open] .app-notification-panel.is-closing {
             </div>
 
             {{-- APP_DASHBOARD_NOTIFICATION_V1 --}}
-            @if($canAccessProd03 ?? false)
+            @if (auth()->check())
                 <details class="app-notification">
                     <summary aria-label="Notifikasi, {{ (int) ($prod03UnreadNotificationCount ?? 0) }} belum dibaca"
                              title="Notifikasi">
-                        <svg viewBox="0 0 24 24" fill="none"
-                             stroke="currentColor" stroke-width="1.8"
-                             stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>
+                        <svg class="workspace-bell" viewBox="0 0 24 24" aria-hidden="true" data-preserve-svg
+                            fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21a2 2 0 0 0 4 0"/>
                         </svg>
                         @if(($prod03UnreadNotificationCount ?? 0) > 0)
                             <span class="app-notification-count">
@@ -369,34 +407,11 @@ details.app-notification[open] .app-notification-panel.is-closing {
                         </div>
 
                         <div class="app-notification-list">
-                            @forelse(($prod03RecentNotifications ?? []) as $notification)
-                                <div class="app-notification-item {{ $notification->read_at ? '' : 'is-unread' }}">
-                                    <span class="app-notification-dot"></span>
-                                    <div class="app-notification-body">
-                                        <strong>{{ str_replace('_', ' ', $notification->data['event'] ?? 'Update') }}</strong>
-                                        <p>{{ $notification->data['message'] ?? 'Ada pembaruan pekerjaan.' }}</p>
-                                        <small>{{ $notification->created_at?->diffForHumans() }}</small>
+@include('sjr.partials.smart-bell-app')
 
-                                        @if(!$notification->read_at)
-                                            <form method="POST" action="{{ route('prod03.notifications.read', $notification->id) }}">
-                                                @csrf
-                                                <button type="submit">Tandai dibaca</button>
-                                            </form>
-                                        @endif
-                                    </div>
-                                </div>
-                            @empty
-                                <div class="app-notification-empty">
-                                    <strong>Belum ada notifikasi</strong>
-                                    <small>Notifikasi terbaru akan muncul di sini.</small>
-                                </div>
-                            @endforelse
                         </div>
 
-                        <a class="app-notification-all"
-                           href="{{ route('prod03.notifications.index') }}">
-                            Lihat semua notifikasi <span>→</span>
-                        </a>
+                        
                     </div>
                 </details>
             @endif
@@ -409,7 +424,9 @@ details.app-notification[open] .app-notification-panel.is-closing {
                 </span>
                 <form class="logout-form" method="POST" action="{{ route('logout') }}">
                     @csrf
-                    <button class="button button-secondary btn-inline" type="submit">Logout</button>
+                    <button class="workspace-logout" type="submit" aria-label="Logout" title="Logout">
+                        <i class="bi bi-door-closed-fill sjr-explicit-bi" aria-hidden="true"></i>
+                    </button>
                 </form>
             </div>
         </header>
@@ -536,101 +553,94 @@ details.app-notification[open] .app-notification-panel.is-closing {
 
 
 
-<script>
-/* BPM_NOTIFICATION_AUTO_READ_V1 */
-document.addEventListener('DOMContentLoaded', function () {
-    const notificationPanels = document.querySelectorAll(
-        'details.app-notification, details.sms-notification'
-    );
+<!-- BPM_NOTIFICATION_AUTO_READ_V1 disabled: notifications must be read through explicit user action. -->
 
-    async function markNotificationsAsRead(panel) {
-        if (panel.dataset.autoReadRunning === '1') return;
-
-        const forms = [...panel.querySelectorAll(
-            'form[action*="/production/notifications/"][action$="/read"]'
-        )].filter(form => !form.dataset.autoReadDone);
-
-        if (!forms.length) return;
-
-        panel.dataset.autoReadRunning = '1';
-
-        try {
-            for (const form of forms) {
-                form.dataset.autoReadDone = 'pending';
-
-                try {
-                    const response = await fetch(form.action, {
-                        method: 'POST',
-                        body: new FormData(form),
-                        credentials: 'same-origin',
-                        headers: {
-                            'X-Requested-With': 'XMLHttpRequest',
-                            'Accept': 'application/json'
-                        }
-                    });
-
-                    if (!response.ok) {
-                        throw new Error('HTTP ' + response.status);
-                    }
-
-                    form.dataset.autoReadDone = '1';
-
-                    const item = form.closest(
-                        '.sms-notification__item, .app-notification-item'
-                    );
-
-                    if (item) {
-                        item.classList.remove('is-unread', 'unread');
-
-                        const dot = item.querySelector(
-                            '.sms-notification__dot'
-                        );
-
-                        if (dot) dot.hidden = true;
-                    }
-                    form.remove();
-
-                    document.querySelectorAll(
-                        '.sms-header-v1__count, .app-notification-count, .status-badge.status-review'
-                    ).forEach(badge => {
-                        const count = parseInt(badge.textContent.trim(), 10);
-
-                        if (!Number.isNaN(count) && count > 0) {
-                            badge.textContent = count - 1;
-                            if (count - 1 === 0) badge.hidden = true;
-                        }
-                    });
-
-                } catch (error) {
-                    delete form.dataset.autoReadDone;
-                    console.error(
-                        '[Notification] Gagal menandai dibaca:',
-                        error
-                    );
-                }
-            }
-        } finally {
-            panel.dataset.autoReadRunning = '0';
-        }
+<script id="enterprise-bootstrap-icons-v1">
+(function(){
+ if(window.__enterpriseBootstrapIconsV1)return;window.__enterpriseBootstrapIconsV1=true;
+ const classMap={'icon-tabler-history':'clock-history','icon-tabler-file-type-pdf':'file-earmark-pdf','icon-tabler-file-zip':'file-earmark-zip','icon-tabler-file-text':'file-earmark-text','icon-tabler-table':'file-earmark-spreadsheet','icon-tabler-presentation':'file-earmark-ppt','icon-tabler-photo':'file-earmark-image','icon-tabler-palette':'palette','icon-tabler-layers-intersect':'layers','icon-tabler-file':'file-earmark'};
+ const rules=[[/dashboard|beranda|workspace/i,'grid-1x2'],[/material|bahan/i,'box-seam'],[/kategori|category/i,'folder2'],[/template/i,'files'],[/satuan|unit/i,'rulers'],[/supplier|vendor/i,'truck'],[/harga|price|biaya/i,'tag'],[/production|produksi/i,'gear'],[/brief|dokumen/i,'file-earmark-text'],[/job|pekerjaan|task/i,'briefcase'],[/notifikasi|notification|bell/i,'bell'],[/desain|design|preview|gambar|image/i,'image'],[/upload|unggah|lampiran|attachment/i,'cloud-arrow-up'],[/download|unduh/i,'download'],[/hapus|delete|remove/i,'trash3'],[/edit|ubah|revisi/i,'pencil-square'],[/simpan|save|draft/i,'floppy'],[/kirim|send|submit/i,'send'],[/search|cari/i,'search'],[/filter/i,'funnel'],[/history|riwayat|aktivitas/i,'clock-history'],[/user|pengguna|profile|akun/i,'person-circle'],[/logout|keluar/i,'box-arrow-right'],[/calendar|tanggal|deadline/i,'calendar3'],[/check|setuju|approved|selesai/i,'check-circle'],[/warning|peringatan|risiko/i,'exclamation-triangle'],[/lock|akses|security/i,'shield-lock'],[/email|mail/i,'envelope'],[/phone|telepon/i,'telephone'],[/home/i,'house'],[/menu|sidebar/i,'list'],[/plus|tambah|new/i,'plus-circle'],[/close|tutup|cancel/i,'x-circle']];
+ function contextText(el){
+  let parts=[];let node=el;
+  for(let depth=0;node&&depth<6;depth++,node=node.parentElement){
+    if(node.textContent)parts.push(node.textContent);
+    for(const attr of ['aria-label','title','data-bs-title','data-tooltip','class']){
+      const value=node.getAttribute&&node.getAttribute(attr);if(value)parts.push(value);
     }
-
-    notificationPanels.forEach(panel => {
-        panel.addEventListener('toggle', function () {
-            if (panel.open) {
-                markNotificationsAsRead(panel);
-            }
-        });
-
-        panel.querySelector('summary')?.addEventListener('click', function () {
-            setTimeout(() => {
-                if (panel.open) {
-                    markNotificationsAsRead(panel);
-                }
-            }, 50);
-        });
-    });
-});
+    if(node.matches&&node.matches('a,button,[role="button"],.nav-link,.dropdown-item'))break;
+  }
+  return parts.join(' ').toLowerCase().replace(/\s+/g,' ');
+}
+function choose(svg){
+  for(const c of Array.from(svg.classList||[])){if(classMap[c])return classMap[c];}
+  const ctx=contextText(svg);
+  const semantic=[
+    [/dashboard|beranda|home|utama/,'grid-1x2'],[/production|produksi/,'gear-wide-connected'],
+    [/task pool|pekerjaan|job workspace|job|tugas/,'briefcase'],[/notifikasi|notification|bell/,'bell'],
+    [/brief marketing|brief|dokumen|lampiran/,'file-earmark-text'],[/distribusi|kirim brief/,'send'],
+    [/material|bahan/,'box-seam'],[/kategori|category/,'folder2-open'],[/template/,'files'],
+    [/satuan|unit/,'rulers'],[/supplier|vendor/,'truck'],[/harga|price|biaya/,'tag'],
+    [/desain|design|preview|gambar|image/,'image'],[/upload|unggah|attach|attachment/,'paperclip'],
+    [/download|unduh/,'download'],[/hapus|delete|remove/,'trash3'],[/edit|ubah|revisi/,'pencil-square'],
+    [/simpan|save|draft/,'floppy'],[/kirim|send|submit/,'send'],[/search|cari/,'search'],
+    [/filter/,'funnel'],[/history|riwayat|aktivitas/,'clock-history'],[/user|pengguna|profile|akun/,'person-circle'],
+    [/logout|keluar/,'box-arrow-right'],[/calendar|tanggal|deadline/,'calendar3'],
+    [/check|setuju|approved|selesai/,'check-circle'],[/warning|peringatan|risiko/,'exclamation-triangle'],
+    [/lock|akses|security/,'shield-lock'],[/email|mail/,'envelope'],[/phone|telepon/,'telephone'],
+    [/plus|tambah|new|buat/,'plus-circle'],[/close|tutup|cancel/,'x-lg'],[/open|buka|detail/,'box-arrow-up-right'],
+    [/setting|pengaturan/,'gear'],[/sort|urutkan/,'sort-down'],[/clock|waktu/,'clock'],
+    [/preview/,'eye'],[/approve|approval|setujui/,'check2-circle']
+  ];
+  for(const [rx,name] of semantic){if(rx.test(ctx))return name;}
+  return 'file-earmark';
+}
+ function convert(root){
+  const scope=root&&root.querySelectorAll?root:document;
+  scope.querySelectorAll('svg[viewBox="0 0 24 24"]').forEach(svg=>{
+    if(svg.closest('.brand-mark,.logo,[data-preserve-svg],.chart,.diagram,.signature,.preview-art'))return;
+    if(svg.dataset.biConverted)return;
+    if(svg.querySelector('image,linearGradient,radialGradient,filter,mask,foreignObject'))return;
+    const i=document.createElement('i');i.className='bi bi-'+choose(svg)+' app-bootstrap-icon';i.setAttribute('aria-hidden','true');
+    svg.dataset.biConverted='1';svg.replaceWith(i);
+  });
+  scope.querySelectorAll('i.app-bootstrap-icon.bi-circle, i.app-bootstrap-icon.bi-question-circle').forEach(icon=>{
+    const name=choose(icon);icon.className='bi bi-'+name+' app-bootstrap-icon';
+  });
+}
+ convert(document);new MutationObserver(records=>records.forEach(r=>r.addedNodes.forEach(n=>{if(n.nodeType===1){if(n.matches&&n.matches('svg[viewBox="0 0 24 24"]'))convert(n.parentElement||document);else convert(n);}}))).observe(document.documentElement,{childList:true,subtree:true});
+})();
 </script>
+<style id="enterprise-bootstrap-icons-style-v1">.app-bootstrap-icon{display:inline-block;line-height:1;vertical-align:-.125em;font-size:1em;font-style:normal}.nav-icon .app-bootstrap-icon{font-size:1.05rem}button .app-bootstrap-icon,a .app-bootstrap-icon{pointer-events:none}.sjr-history-icon .app-bootstrap-icon{font-size:1.05rem}.sjr-v556-type .app-bootstrap-icon,.sjr-modern-icon .app-bootstrap-icon{font-size:1.1rem}</style>
 
+<!-- SJR_NOTIFICATION_ROW_CLICK_V1 -->
+<style>
+.app-notification-item:has(button[name="open_job"]),
+.sms-notification__item:has(button[name="open_job"]),
+tr:has(button[name="open_job"]) { cursor: pointer; }
+</style>
+<script>
+(() => {
+ const selector = '.app-notification-item, .sms-notification__item, tr';
+ document.addEventListener('click', event => {
+   if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+   const target = event.target;
+   if (!(target instanceof Element) || target.closest('a,button,input,select,textarea,label,summary,details.sms-notification__actions,[contenteditable=true]')) return;
+   const row = target.closest(selector);
+   if (!row) return;
+   const button = row.querySelector('button[name="open_job"][value="1"]');
+   if (!button || !button.form || button.disabled || row.dataset.sjrOpening === '1') return;
+   if (window.getSelection()?.toString()) return;
+   event.preventDefault();
+   row.dataset.sjrOpening = '1';
+   try { button.form.requestSubmit(button); }
+   catch (error) { delete row.dataset.sjrOpening; throw error; }
+ });
+ window.addEventListener('pageshow', () => document.querySelectorAll('[data-sjr-opening]').forEach(row => delete row.dataset.sjrOpening));
+})();
+</script>
 </body>
 </html>
+
+{{-- SJR_SINGLE_WORKSPACE_V1 --}}
+
+{{-- ENTERPRISE_LEGACY_CLEANUP_V1 --}}

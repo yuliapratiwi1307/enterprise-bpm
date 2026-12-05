@@ -13,51 +13,6 @@ use Illuminate\Validation\ValidationException;
 
 class MarketingBriefController extends Controller
 {
-    public function index(Request $request, BpmRoleAuthorization $roles)
-    {
-        $roles->require($request->user(), 'MARKETING');
-        $ownerId = $request->user()->id;
-        $statusValues = ['DRAFT', 'READY_FOR_SUBMISSION', 'READY_WITH_NOTES', 'SUBMITTED'];
-        $statusFilter = (string) $request->query('status', '');
-        $search = trim((string) $request->query('q', ''));
-        if (! in_array($statusFilter, $statusValues, true)) {
-            $statusFilter = '';
-        }
-        $search = mb_substr($search, 0, 120);
-
-        $statusCounts = MarketingBrief::query()
-            ->where('marketing_user_id', $ownerId)
-            ->selectRaw('status, COUNT(*) AS total')
-            ->groupBy('status')
-            ->pluck('total', 'status')->all();
-
-        $briefQuery = MarketingBrief::query()
-            ->where('marketing_user_id', $ownerId)
-            ->with('clientBrief');
-        if ($statusFilter !== '') {
-            $briefQuery->where('status', $statusFilter);
-        }
-        if ($search !== '') {
-            $briefQuery->where(function ($query) use ($search) {
-                if (ctype_digit($search)) {
-                    $query->whereKey((int) $search);
-                }
-                $query->orWhereHas('clientBrief', function ($clientQuery) use ($search) {
-                    $clientQuery->where('request_number', 'like', '%'.$search.'%')
-                        ->orWhere('client_name', 'like', '%'.$search.'%');
-                });
-            });
-        }
-        $briefs = $briefQuery->latest('id')->paginate(15)->withQueryString();
-
-        $availableClientBriefs = ClientBrief::query()
-            ->where('status', 'RECORDED')
-            ->latest('id')
-            ->get();
-
-        return view('prod03.briefs.index', compact('briefs', 'availableClientBriefs', 'statusCounts', 'statusFilter', 'search'));
-    }
-
     public function create(Request $request, ClientBrief $clientBrief, BpmRoleAuthorization $roles)
     {
         $roles->require($request->user(), 'MARKETING');

@@ -56,3 +56,6 @@ Thumbs.db
 # Historical source backups
 *.bak-*
 *.bak_*
+
+# Deployment safety
+/storage/backups/

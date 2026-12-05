@@ -10,9 +10,7 @@ class SjrDesignWorkspaceController extends Controller
 {
     public function index(Request $request)
     {
-        abort_unless(config('database.default') === 'pgsql' &&
-            config('database.connections.pgsql.database') === 'enterprise_bpm_browser', 403,
-            'Design Workspace hanya untuk database pengujian.');
+        abort_unless(\App\Services\OperationalDatabaseGuard::allows(), 403, 'Koneksi database SJR tidak diizinkan.');
         abort_unless($request->user(), 403);
         abort_unless(Schema::hasTable('sjr_jobs') && Schema::hasTable('sjr_attachments') && Schema::hasTable('sjr_design_submissions') && Schema::hasTable('sjr_design_files'), 503);
         $marketing = $request->user()->roles()->where('code', 'MARKETING')->exists();
@@ -90,8 +88,7 @@ class SjrDesignWorkspaceController extends Controller
     /** Read-only job activity for the existing Marketing Job Workspace. */
     public function history(Request $request)
     {
-        abort_unless(config('database.default') === 'pgsql' &&
-            config('database.connections.pgsql.database') === 'enterprise_bpm_browser', 403);
+        abort_unless(\App\Services\OperationalDatabaseGuard::allows(), 403, 'Koneksi database SJR tidak diizinkan.');
         $user = $request->user();
         abort_unless($user && $user->roles()->where('code', 'MARKETING')->exists(), 403);
         abort_unless(Schema::hasTable('sjr_jobs') && Schema::hasTable('sjr_design_submissions') &&
@@ -133,8 +130,7 @@ class SjrDesignWorkspaceController extends Controller
     /** Read-only SJR result metadata for approved Detail Pekerjaan V3. */
     public function detail(Request $request)
     {
-        abort_unless(config('database.default') === 'pgsql' &&
-            config('database.connections.pgsql.database') === 'enterprise_bpm_browser', 403);
+        abort_unless(\App\Services\OperationalDatabaseGuard::allows(), 403, 'Koneksi database SJR tidak diizinkan.');
         $user = $request->user();
         abort_unless($user && $user->roles()->where('code', 'MARKETING')->exists(), 403);
         $number = (string) $request->query('sjr', '');

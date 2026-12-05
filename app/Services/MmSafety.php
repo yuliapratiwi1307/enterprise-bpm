@@ -15,17 +15,7 @@ final class MmSafety
         $name = DB::getDefaultConnection();
         $connection = DB::connection($name);
         $database = $connection->getDatabaseName();
-        $allowedDatabases = ['enterprise_bpm_browser'];
-
-        if (app()->environment('testing')) {
-            $allowedDatabases[] = 'enterprise_bpm_test';
-        }
-
-        if (
-            $name !== 'pgsql'
-            || $connection->getDriverName() !== 'pgsql'
-            || ! in_array($database, $allowedDatabases, true)
-        ) {
+        if (! OperationalDatabaseGuard::allows()) {
             throw new RuntimeException('MM operation blocked: unsafe database connection.');
         }
         if ($model !== null) {
@@ -42,7 +32,7 @@ final class MmSafety
                 || $model->getTable() !== $table
                 || $modelConnection->getDriverName() !== 'pgsql'
                 || $modelDatabase !== $database
-                || ! in_array($modelDatabase, $allowedDatabases, true)
+                || $modelConnection !== $connection
             ) {
                 throw new RuntimeException('MM operation blocked: unsafe model instance.');
             }

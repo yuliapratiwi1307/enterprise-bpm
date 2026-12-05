@@ -12,7 +12,7 @@ class SjrMarketingItemReviewController extends Controller
 {
     private function authorizeOwner(Request $request, int $item): void
     {
-        abort_unless(config('database.default') === 'pgsql' && DB::connection()->getDatabaseName() === 'enterprise_bpm_browser', 403);
+        abort_unless(\App\Services\OperationalDatabaseGuard::allows(), 403, 'Koneksi database SJR tidak diizinkan.');
         abort_unless($request->user() && $request->user()->roles()->where('code', 'MARKETING')->exists(), 403);
         abort_unless(Schema::hasTable('sjr_item_design_reviews'), 503, 'Migrasi SJR V5.5 Tahap 3 belum dijalankan.');
         abort_unless(DB::table('sjr_job_items as i')->join('sjr_jobs as j', 'j.id', '=', 'i.sjr_job_id')
@@ -58,6 +58,8 @@ class SjrMarketingItemReviewController extends Controller
             $unfinished = DB::table('sjr_job_items')->where('sjr_job_id', $current->sjr_job_id)
                 ->where('requires_designer', true)->where('design_state', '!=', 'APPROVED')->count();
 
+            \App\Services\SjrNotificationService::item($decision, $decision === 'APPROVED' ? 'Desain item disetujui.' : 'Desain item membutuhkan revisi.', (string)$latest->id, $item, 'designer', (int)$latest->designer_user_id);
+            if ($unfinished === 0) \App\Services\SjrNotificationService::emit('ALL_DESIGNS_APPROVED', 'Seluruh desain disetujui; project siap diserahkan.', 'all-approved', (int)$current->sjr_job_id, 'marketing');
             return ['item_id' => $item, 'design_state' => $decision, 'version' => $latest->version,
                 'all_required_items_approved' => $unfinished === 0, 'handoff_enabled' => false];
         }, 3);

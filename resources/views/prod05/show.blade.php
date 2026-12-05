@@ -7,8 +7,8 @@
 
 @section('content')
     <div class="stack">
-        @if (session('message'))<div class="notice notice-success" role="status">{{ session('message') }}</div>@endif
-        @if (session('warning'))<div class="notice notice-warning" role="alert">{{ session('warning') }}</div>@endif
+        <?php if (session('message')): ?><div class="notice notice-success" role="status">{{ session('message') }}</div><?php endif; ?>
+        <?php if (session('warning')): ?><div class="notice notice-warning" role="alert">{{ session('warning') }}</div><?php endif; ?>
 
         <section class="card">
             <div class="section-heading">
@@ -23,33 +23,33 @@
                 <div class="detail-item"><dt>Nomor resmi dan revisi</dt><dd>{{ $validation->briefVersion->document_number }} · Rev.{{ str_pad((string) $validation->briefVersion->revision, 2, '0', STR_PAD_LEFT) }}</dd></div>
                 <div class="detail-item"><dt>Client Brief</dt><dd>{{ $validation->briefVersion->marketingBrief->clientBrief->request_number }} · {{ $validation->briefVersion->marketingBrief->clientBrief->client_name }}</dd></div>
                 <div class="detail-item"><dt>Pemasok validasi</dt><dd>{{ $validation->validator?->name ?? 'Belum ditetapkan' }}</dd></div>
-                <div class="detail-item"><dt>Klasifikasi dampak</dt><dd>{{ $validation->impact_classification ?? 'Belum diklasifikasi' }} @if($validation->impact_classification_confirmed) · disahkan@endif</dd></div>
+                <div class="detail-item"><dt>Klasifikasi dampak</dt><dd>{{ $validation->impact_classification ?? 'Belum diklasifikasi' }} <?php if ($validation->impact_classification_confirmed): ?> · disahkan<?php endif; ?></dd></div>
                 <div class="detail-item"><dt>Data Provisional</dt><dd>
-                    @if ($validation->provisional_data && count($validation->provisional_data) > 0)
+                    <?php if ($validation->provisional_data && count($validation->provisional_data) > 0): ?>
                         Ada {{ count($validation->provisional_data) }} informasi Provisional
-                    @else
+                    <?php else: ?>
                         Tidak ada
-                    @endif
+                    <?php endif; ?>
                 </dd></div>
                 <div class="detail-item-wide"><dt>Keputusan Manager Produksi</dt><dd>
-                    @if ($validation->manager_decision)
+                    <?php if ($validation->manager_decision): ?>
                         {{ $validation->manager_decision }} · {{ $validation->manager_decision_at?->format('d-m-Y H:i:s') }}
-                    @else
+                    <?php else: ?>
                         Belum ada keputusan
-                    @endif
+                    <?php endif; ?>
                 </dd></div>
                 <div class="detail-item-wide"><dt>ON HOLD</dt><dd>
-                    @if ($validation->activityControls->contains('control_status', 'ON_HOLD'))
+                    <?php if ($validation->activityControls->contains('control_status', 'ON_HOLD')): ?>
                         Aktif · dilepaskan {{ $validation->hold_released_at?->format('d-m-Y H:i:s') ?? 'Belum' }}
-                    @else
+                    <?php else: ?>
                         Tidak aktif
-                    @endif
+                    <?php endif; ?>
                 </dd></div>
             </dl>
 
             <div class="actions" style="margin-top:18px">
-                @if ($roles->has(auth()->user(), 'ASST_MANAGER_PRODUKSI') && $validation->status === 'UNDER_REVIEW')
-                    <form method="POST" action="{{ route('prod05.result', $validation) }}">@csrf
+                <?php if ($roles->has(auth()->user(), 'ASST_MANAGER_PRODUKSI') && $validation->status === 'UNDER_REVIEW'): ?>
+                    <form method="POST" action="{{ route('prod05.result', $validation) }}"><?php echo csrf_field(); ?>
                         <select name="status" class="field" style="display:inline-block; min-height:43px; padding:10px 12px; border:1px solid #cbd5e1; border-radius:9px; background:#fff; font-size:12px;">
                             <option value="VALIDATED">VALIDATED</option>
                             <option value="VALIDATED_WITH_NOTES">VALIDATED_WITH_NOTES</option>
@@ -59,10 +59,10 @@
                         <input type="text" name="reason" placeholder="Alasan" class="field" style="display:inline-block; min-height:43px; width:200px; padding:10px 12px; border:1px solid #cbd5e1; border-radius:9px; background:#fff; font-size:12px;">
                         <button class="button" type="submit">Berikan hasil validasi</button>
                     </form>
-                @endif
+                <?php endif; ?>
 
-                @if ($roles->has(auth()->user(), 'ASST_MANAGER_PRODUKSI') && $validation->status !== 'DRAFT')
-                    <form method="POST" action="{{ route('prod05.classify', $validation) }}">@csrf
+                <?php if ($roles->has(auth()->user(), 'ASST_MANAGER_PRODUKSI') && $validation->status !== 'DRAFT'): ?>
+                    <form method="POST" action="{{ route('prod05.classify', $validation) }}"><?php echo csrf_field(); ?>
                         <select name="classification" class="field" style="display:inline-block; min-height:43px; padding:10px 12px; border:1px solid #cbd5e1; border-radius:9px; background:#fff; font-size:12px;">
                             <option value="NO_IMPACT">NO_IMPACT</option>
                             <option value="MINOR">MINOR</option>
@@ -73,29 +73,29 @@
                         <input type="text" name="reason" placeholder="Alasan klasifikasi" class="field" style="display:inline-block; min-height:43px; width:200px; padding:10px 12px; border:1px solid #cbd5e1; border-radius:9px; background:#fff; font-size:12px;">
                         <button class="button" type="submit">Klasifikasikan dampak</button>
                     </form>
-                @endif
+                <?php endif; ?>
 
-                @if ($roles->has(auth()->user(), 'MANAGER_PRODUKSI') && $validation->status === 'PENDING_MANAGER')
-                    <form method="POST" action="{{ route('prod05.manager-decision', $validation) }}">@csrf
-                        @if ($validation->status === 'PENDING_MANAGER')
+                <?php if ($roles->has(auth()->user(), 'MANAGER_PRODUKSI') && $validation->status === 'PENDING_MANAGER'): ?>
+                    <form method="POST" action="{{ route('prod05.manager-decision', $validation) }}"><?php echo csrf_field(); ?>
+                        <?php if ($validation->status === 'PENDING_MANAGER'): ?>
                             <select name="decision" class="field" style="display:inline-block; min-height:43px; padding:10px 12px; border:1px solid #cbd5e1; border-radius:9px; background:#fff; font-size:12px;">
                                 <option value="APPROVED_FOR_REVIEW">APPROVED_FOR_REVIEW</option>
                                 <option value="APPROVED_CONDITIONAL">APPROVED_CONDITIONAL</option>
                                 <option value="REJECTED">REJECTED</option>
                             </select>
-                        @endif
+                        <?php endif; ?>
                         <input type="text" name="reason" placeholder="Alasan keputusan" class="field" style="display:inline-block; min-height:43px; width:200px; padding:10px 12px; border:1px solid #cbd5e1; border-radius:9px; background:#fff; font-size:12px;">
                         <button class="button" type="submit">Buat keputusan</button>
                     </form>
-                @endif
+                <?php endif; ?>
 
-                @if ($roles->has(auth()->user(), 'MANAGER_PRODUKSI') && $validation->impact_classification === 'CRITICAL')
-                    <form method="POST" action="{{ route('prod05.approve-downgrade', $validation) }}">@csrf
+                <?php if ($roles->has(auth()->user(), 'MANAGER_PRODUKSI') && $validation->impact_classification === 'CRITICAL'): ?>
+                    <form method="POST" action="{{ route('prod05.approve-downgrade', $validation) }}"><?php echo csrf_field(); ?>
                         <select name="classification"><option value="MAJOR">MAJOR</option><option value="MINOR">MINOR</option><option value="NO_IMPACT">NO_IMPACT</option></select>
                         <input name="reason" type="text" required maxlength="1000" placeholder="Dasar keputusan Manager">
                         <button class="button" type="submit">Setujui penurunan CRITICAL</button>
                     </form>
-                @endif
+                <?php endif; ?>
                 <a class="button button-secondary" href="{{ route('prod05.index') }}">Daftar validasi</a>
             </div>
         </section>
@@ -103,9 +103,9 @@
         <section class="card">
             <div class="section-heading"><div><h2>Snapshot dokumen sumber (PROD-04)</h2><p>Snapshot versi ini tidak dapat ditimpa oleh perubahan Draft berikutnya.</p></div></div>
             <dl class="detail-grid">
-                @foreach ($validation->briefVersion->snapshot['marketing_brief']['components'] ?? [] as $component)
-                    <div class="detail-item"><dt>{{ str_replace('_', ' ', $component['component']) }}</dt><dd>{{ $component['value'] ?: '—' }} @if($component['is_provisional'])<span class="status-badge status-review">PROVISIONAL</span><p class="small muted">Dasar: {{ $component['information_basis'] ?: '—' }}</p>@endif</dd></div>
-                @endforeach
+                <?php $__currentLoopData = $validation->briefVersion->snapshot['marketing_brief']['components'] ?? []; $__env->addLoop($__currentLoopData); foreach ($__currentLoopData as $component): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
+                    <div class="detail-item"><dt>{{ str_replace('_', ' ', $component['component']) }}</dt><dd>{{ $component['value'] ?: '—' }} <?php if ($component['is_provisional']): ?><span class="status-badge status-review">PROVISIONAL</span><p class="small muted">Dasar: {{ $component['information_basis'] ?: '—' }}</p><?php endif; ?></dd></div>
+                <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
             </dl>
         </section>
 
@@ -117,7 +117,7 @@
                         <tr><th>Aktivitas</th><th>Tipe</th><th>Kontrol</th><th>Alasan hold</th><th>Diminta</th><th>Dilepas</th></tr>
                     </thead>
                     <tbody>
-                    @forelse ($validation->activityControls as $control)
+                    <?php $__sjrBlade31Empty1 = true; $__currentLoopData = $validation->activityControls; $__env->addLoop($__currentLoopData); foreach ($__currentLoopData as $control): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); $__sjrBlade31Empty1 = false; ?>
                         <tr>
                             <td>{{ $control->activity_key }}</td>
                             <td>{{ $control->activity_type }}</td>
@@ -126,9 +126,9 @@
                             <td>{{ $control->hold_requested_at?->format('d-m-Y H:i:s') ?? '—' }}</td>
                             <td>{{ $control->hold_released_at?->format('d-m-Y H:i:s') ?? '—' }}</td>
                         </tr>
-                    @empty
+                    <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); if ($__sjrBlade31Empty1): ?>
                         <tr><td colspan="6"><div class="empty-state"><h3>Belum ada kontrol aktivitas</h3><p>Kontrol aktivitas dibuat saat klasifikasi CRITICAL atau penangguhan aktivitas tertentu.</p></div></td></tr>
-                    @endforelse
+                    <?php endif; ?>
                     </tbody>
                 </table>
             </div>
@@ -142,7 +142,7 @@
                         <tr><th>Revisi</th><th>Direkomendasikan oleh</th><th>Rekomendasi</th><th>Dikonfirmasi</th><th>Klasifikasi akhir</th><th>Waktu</th></tr>
                     </thead>
                     <tbody>
-                    @forelse ($validation->revisionClassifications as $classification)
+                    <?php $__sjrBlade31Empty2 = true; $__currentLoopData = $validation->revisionClassifications; $__env->addLoop($__currentLoopData); foreach ($__currentLoopData as $classification): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); $__sjrBlade31Empty2 = false; ?>
                         <tr>
                             <td>{{ $classification->revision }}</td>
                             <td>{{ $classification->recommendedBy->name }}</td>
@@ -151,9 +151,9 @@
                             <td>{{ $classification->confirmed_classification }}</td>
                             <td>{{ $classification->occurred_at->format('d-m-Y H:i:s') }}</td>
                         </tr>
-                    @empty
+                    <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); if ($__sjrBlade31Empty2): ?>
                         <tr><td colspan="6"><div class="empty-state"><h3>Belum ada klasifikasi</h3><p>Klasifikasi dampak dibuat oleh Asst Manager Produksi.</p></div></td></tr>
-                    @endforelse
+                    <?php endif; ?>
                     </tbody>
                 </table>
             </div>
@@ -162,12 +162,12 @@
         <section class="card">
             <div class="section-heading"><div><h2>Audit PROD-05</h2><p>Riwayat validasi bersifat append-only; koreksi dicatat sebagai event baru.</p></div></div>
             <ol class="timeline">
-                @forelse ($validation->events->sortByDesc('occurred_at') as $event)
-                    <li class="timeline-item"><span class="timeline-dot" aria-hidden="true"></span><div class="timeline-content"><div class="timeline-heading"><strong>{{ str_replace('_', ' ', $event->event_type) }}</strong><time datetime="{{ $event->occurred_at->toIso8601String() }}">{{ $event->occurred_at->format('d-m-Y H:i:s') }}</time></div><p class="timeline-meta">{{ $event->actor?->name ?? 'BPM' }} · {{ $event->actor_role }} @if($event->reason) · {{ $event->reason }}@endif</p></div></li>
-                @empty
+                <?php $__sjrBlade31Empty3 = true; $__currentLoopData = $validation->events->sortByDesc('occurred_at'); $__env->addLoop($__currentLoopData); foreach ($__currentLoopData as $event): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); $__sjrBlade31Empty3 = false; ?>
+                    <li class="timeline-item"><span class="timeline-dot" aria-hidden="true"></span><div class="timeline-content"><div class="timeline-heading"><strong>{{ str_replace('_', ' ', $event->event_type) }}</strong><time datetime="{{ $event->occurred_at->toIso8601String() }}">{{ $event->occurred_at->format('d-m-Y H:i:s') }}</time></div><p class="timeline-meta">{{ $event->actor?->name ?? 'BPM' }} · {{ $event->actor_role }} <?php if ($event->reason): ?> · {{ $event->reason }}<?php endif; ?></p></div></li>
+                <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); if ($__sjrBlade31Empty3): ?>
                     <li class="small muted">Belum ada aktivitas.</li>
-                @endforelse
+                <?php endif; ?>
             </ol>
         </section>
     </div>
-@endsection
+<?php $__env->stopSection(); ?>

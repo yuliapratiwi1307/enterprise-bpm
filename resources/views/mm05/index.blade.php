@@ -23,6 +23,40 @@
   <a class="mm05-shortcut" href="{{ route('mm05.quotes.index') }}"><strong>Penawaran Harga</strong><span>Penawaran supplier dan referensi terbaru per varian.</span></a>
   <a class="mm05-shortcut" href="{{ route('mm05.prices.index') }}"><strong>Referensi Harga</strong><span>Histori harga material dari penawaran yang telah disetujui.</span></a>
  </div></section>
+ @if(isset($approvedOffers))
+ <section class="mm05-section" id="penawaran-sjr">
+  <h2>Penawaran SJR Disetujui Production</h2>
+  <p>Periksa varian yang sudah ada sebelum melengkapi data katalog. Penawaran di daftar ini belum menjadi harga aktif.</p>
+  <div class="mm05-table-wrap">
+  @if($approvedOffers->isEmpty())
+   <div class="mm05-empty">Belum ada penawaran SJR yang disetujui.</div>
+  @else
+   <table class="mm05-table">
+    <thead><tr><th>Proyek</th><th>Material dan spesifikasi</th><th>Supplier</th><th>Harga penawaran</th><th>Tindakan</th></tr></thead>
+    <tbody>
+    @foreach($approvedOffers as $offer)
+     <tr>
+      <td>{{ $offer->job_number }}</td>
+      <td><strong>{{ $offer->alternative_name }}</strong><br><span>{{ $offer->alternative_spec }}</span></td>
+      <td>{{ $offer->alternative_supplier_name ?: 'Belum ditentukan' }}</td>
+      <td>
+       @if($offer->alternative_unit_price !== null)
+        Rp {{ rtrim(rtrim(number_format((float) $offer->alternative_unit_price, 4, ',', '.'), '0'), ',') }}
+        @if($offer->alternative_unit) / {{ $offer->alternative_unit }} @else<br><small>Satuan belum diisi</small>@endif
+       @else
+        Harga belum diisi
+       @endif
+      </td>
+      <td><a href="{{ route('mm05.materials.index', ['q' => $offer->alternative_name]) }}">Cari di katalog</a></td>
+     </tr>
+    @endforeach
+    </tbody>
+   </table>
+  @endif
+  </div>
+  {{ $approvedOffers->fragment('penawaran-sjr')->links() }}
+ </section>
+ @endif
  <section class="mm05-section" id="data-material"><h2>Material Terakhir Diperbarui</h2><div class="mm05-table-wrap">
  @if($recentMaterials->isEmpty())<div class="mm05-empty">Belum ada data material. Setelah data induk dimasukkan, daftar material akan tampil di sini.</div>
  @else<table class="mm05-table"><thead><tr><th>Kode</th><th>Nama Material</th><th>Kategori</th><th>Status</th><th>Terakhir diperbarui</th></tr></thead><tbody>

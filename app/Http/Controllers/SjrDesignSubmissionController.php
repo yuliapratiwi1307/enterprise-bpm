@@ -12,7 +12,7 @@ class SjrDesignSubmissionController extends Controller
 {
     private function guard(Request $request, bool $designerOnly = true): void
     {
-        abort_unless(config('database.default') === 'pgsql' && config('database.connections.pgsql.database') === 'enterprise_bpm_browser', 403, 'SJR hanya untuk database pengujian.');
+        abort_unless(\App\Services\OperationalDatabaseGuard::allows(), 403, 'Koneksi database SJR tidak diizinkan.');
         abort_unless($request->user(), 403);
         $role = $designerOnly ? 'DESIGNER' : 'MARKETING';
         abort_unless($request->user()->roles()->where('code', $role)->exists() || (!$designerOnly && $request->user()->roles()->where('code', 'DESIGNER')->exists()), 403, 'Akses role ditolak.');
@@ -45,6 +45,7 @@ class SjrDesignSubmissionController extends Controller
                 }
                 DB::table('sjr_jobs')->where('id', $j->id)->update(['status' => 'DESIGN_REVIEW', 'updated_at' => now()]);
 
+                \App\Services\SjrNotificationService::emit('DESIGN_SUBMITTED', 'Hasil desain versi '.$v.' siap direview.', (string)$id, $jobNumber, 'marketing');
                 return ['version' => $v, 'job' => $jobNumber, 'status' => 'DESIGN_REVIEW'];
             }, 3);
         } catch (\Throwable $e) {

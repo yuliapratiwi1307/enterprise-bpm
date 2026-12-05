@@ -13,7 +13,7 @@ class MmReferencePriceSelector
      * @param  array<int, int>  $variantIds
      * @return Collection<int, Collection<string, Collection<int, MmMaterialPrice>>>
      */
-    public function latestEligiblePricesForVariants(array $variantIds, string $asOf): Collection
+    public function latestEligiblePricesForVariants(array $variantIds, string $asOf, bool $perSupplier = false): Collection
     {
         MmSafety::check();
 
@@ -83,8 +83,13 @@ class MmReferencePriceSelector
                 'mm_material_prices.price_unit_id',
             ]);
 
+        if ($perSupplier) {
+            $latestEffectiveDates->addSelect('mm_material_prices.supplier_id')
+                ->groupBy('mm_material_prices.supplier_id');
+        }
+
         return (clone $eligiblePrices)
-            ->joinSub($latestEffectiveDates, 'latest_effective_dates', function (JoinClause $join): void {
+            ->joinSub($latestEffectiveDates, 'latest_effective_dates', function (JoinClause $join) use ($perSupplier): void {
                 $join->on(
                     'mm_material_prices.material_variant_id',
                     '=',
@@ -93,8 +98,12 @@ class MmReferencePriceSelector
                     ->on('mm_material_prices.currency', '=', 'latest_effective_dates.currency')
                     ->on('mm_material_prices.price_unit_id', '=', 'latest_effective_dates.price_unit_id')
                     ->on('mm_material_prices.effective_from', '=', 'latest_effective_dates.latest_effective_from');
+
+                if ($perSupplier) {
+                    $join->on('mm_material_prices.supplier_id', '=', 'latest_effective_dates.supplier_id');
+                }
             })
-            ->with(['sourceQuote.supplier', 'priceUnit'])
+            ->with(['supplier', 'sourceQuote.supplier', 'priceUnit', 'variant:id,base_unit_id'])
             ->orderBy('mm_material_prices.material_variant_id')
             ->orderBy('mm_material_prices.currency')
             ->orderBy('mm_material_prices.price_unit_id')

@@ -15,7 +15,7 @@ class SjrMultiItemController extends Controller
 {
     private function guard(Request $request): void
     {
-        abort_unless(config('database.default') === 'pgsql' && DB::connection()->getDatabaseName() === 'enterprise_bpm_browser', 403, 'Hanya untuk database pengujian SJR.');
+        abort_unless(\App\Services\OperationalDatabaseGuard::allows(), 403, 'Koneksi database SJR tidak diizinkan.');
         abort_unless($request->user() && $request->user()->roles()->where('code', 'MARKETING')->exists(), 403);
         abort_unless(Schema::hasColumn('sjr_jobs', 'brief_details_html'), 503, 'Migrasi Rich Text V5.4.2 belum tersedia.');
         abort_unless(Schema::hasTable('sjr_jobs') && Schema::hasTable('sjr_job_items') && Schema::hasTable('sjr_item_previews') && Schema::hasTable('sjr_attachments'), 503, 'Migrasi V5.2 belum tersedia.');
@@ -126,6 +126,10 @@ class SjrMultiItemController extends Controller
                     ]);
                 }
 
+                \App\Services\SjrNotificationService::emit('JOB_CREATED', 'Project berhasil dibuat.', 'created', (int)$id, 'marketing');
+                foreach (DB::table('sjr_job_items')->where('sjr_job_id',$id)->where('requires_designer',true)->pluck('id') as $designItem) {
+                    \App\Services\SjrNotificationService::item('DESIGN_AVAILABLE', 'Item desain baru tersedia di Inbox Designer.', 'created', (int)$designItem, 'designer');
+                }
                 return ['id' => $id, 'code' => $code];
             });
         } catch (\Throwable $e) {
@@ -143,11 +147,92 @@ class SjrMultiItemController extends Controller
         $this->guard($request);
         $record = DB::table('sjr_jobs')->where('id', $job)->where('marketing_user_id', $request->user()->id)->first();
         abort_unless($record, 404);
+        if ($request->boolean('workflow_activity')) {
+            $handoffId = DB::table('sjr_multi_item_handoffs')->where('sjr_job_id', $record->id)->value('id');
+            $events = $handoffId ? \App\Services\SjrProjectActivityTimeline::forAuthorizedHandoff((int) $handoffId) : [];
+            $activity = array_values(array_filter($events, static fn ($event) =>
+                $event['key'] !== 'project'
+                && !str_starts_with($event['key'], 'brief:')
+                && !str_starts_with($event['key'], 'design:')
+                && !str_starts_with($event['key'], 'review:')
+            ));
+
+            return response()->json(['activity' => $activity]);
+        }
+
         $items = DB::table('sjr_job_items')->where('sjr_job_id', $record->id)->orderBy('item_index')->get();
         $ids = $items->pluck('id')->all();
         $previews = DB::table('sjr_item_previews')->whereIn('sjr_job_item_id', $ids)->orderBy('sort_order')->get(['id', 'sjr_job_item_id', 'original_name', 'byte_size']);
 
-        return response()->json(['job' => $record, 'items' => $items->map(fn($i) => array_merge((array) $i, ['previews' => $previews->where('sjr_job_item_id', $i->id)->values()])), 'attachments' => DB::table('sjr_attachments')->where('sjr_job_id', $job)->get(['id', 'original_name', 'byte_size', 'attachment_note'])]);
+        $clarification = DB::table('sjr_multi_item_brief_reviews as r')->join('sjr_multi_item_handoffs as h','h.id','=','r.handoff_id')->where('h.sjr_job_id',$job)->where('r.decision','CLARIFICATION')->first(['r.id', 'r.handoff_id', 'r.note', 'r.reviewed_at', 'r.marketing_answer_draft']);
+        if ($clarification) {
+            $clarification->revision = 1 + DB::table('sjr_clarification_revisions')->where('handoff_id', $clarification->handoff_id)->count();
+        }
+        return response()->json(['clarification'=>$clarification, 'job' => $record, 'items' => $items->map(fn($i) => array_merge((array) $i, ['previews' => $previews->where('sjr_job_item_id', $i->id)->values()])), 'attachments' => DB::table('sjr_attachments')->where('sjr_job_id', $job)->get(['id', 'original_name', 'byte_size', 'attachment_note'])]);
+    }
+
+    public function saveClarificationDraft(Request $request, int $job)
+    {
+        $this->guard($request);
+        $data = $request->validate(['review_id'=>'required|integer|min:1', 'answer'=>'nullable|string|max:3000']);
+        DB::transaction(function () use ($request, $job, $data) {
+            $record = DB::table('sjr_jobs')->where('id', $job)->lockForUpdate()->first();
+            abort_unless($record && (int) $record->marketing_user_id === (int) $request->user()->id, 404);
+            abort_unless($record->status === 'MULTI_ITEM_PENDING', 409, 'Klarifikasi tidak aktif.');
+            $handoff = DB::table('sjr_multi_item_handoffs')->where('sjr_job_id', $job)->lockForUpdate()->first();
+            abort_unless($handoff, 409, 'Klarifikasi tidak aktif.');
+            $review = DB::table('sjr_multi_item_brief_reviews')->where('handoff_id', $handoff->id)->lockForUpdate()->first();
+            abort_unless($review && $review->decision === 'CLARIFICATION' && (int) $review->id === (int) $data['review_id'], 409, 'Siklus klarifikasi berubah. Muat ulang halaman.');
+            DB::table('sjr_multi_item_brief_reviews')->where('id', $review->id)->update(['marketing_answer_draft' => $data['answer'] ?? null]);
+        }, 3);
+        return response()->json(['message' => 'Draft jawaban tersimpan.']);
+    }
+
+    public function reviseQuantity(Request $request, int $job)
+    {
+        $this->guard($request);
+        $data=$request->validate(['item_id'=>'required|integer|min:1','quantity'=>'required|integer|min:1|max:1000000','design_revision'=>'required|boolean','designer_brief'=>'nullable|string|max:10000','item_name'=>'sometimes|required|string|max:250','dimensions'=>'sometimes|required|string|max:150','dimension_unit'=>'sometimes|required|string|max:20','designer_deadline'=>'nullable|date_format:Y-m-d']);
+        DB::transaction(function() use ($request,$job,$data) {
+            $record=DB::table('sjr_jobs')->where('id',$job)->lockForUpdate()->first();
+            abort_unless($record && (int)$record->marketing_user_id === (int)$request->user()->id,404);
+            $handoff=DB::table('sjr_multi_item_handoffs')->where('sjr_job_id',$job)->lockForUpdate()->first();
+            abort_unless($handoff && DB::table('sjr_multi_item_brief_reviews')->where('handoff_id',$handoff->id)->where('decision','CLARIFICATION')->exists(),409,'Klarifikasi tidak aktif.');
+            $item=DB::table('sjr_job_items')->where('sjr_job_id',$job)->where('id',$data['item_id'])->lockForUpdate()->first();
+            abort_unless($item,404);
+            $update=['quantity'=>$data['quantity'],'updated_at'=>now()];
+            $visualChanged = false;
+            foreach (['item_name','dimensions','dimension_unit'] as $field) {
+                if (array_key_exists($field,$data)) {
+                    $update[$field]=$data[$field];
+                    $visualChanged = $visualChanged || (string)$item->$field !== (string)$data[$field];
+                }
+            }
+            if ($visualChanged && $item->requires_designer && (!$data['design_revision'] || $item->design_state !== 'APPROVED')) {
+                throw ValidationException::withMessages(['design_revision'=>'Perubahan nama atau dimensi item desain wajib melalui revisi desain setelah approval.']);
+            }
+            if ($data['design_revision']) {
+                $brief=trim((string)($data['designer_brief']??''));
+                if (!$item->requires_designer || $item->design_state !== 'APPROVED' || $brief === '') throw ValidationException::withMessages(['designer_brief'=>'Revisi hanya untuk desain yang disetujui; catatan wajib.']);
+                $update['design_state']='REVISION_REQUESTED';
+                $deadline=$data['designer_deadline']??null;
+                if (!$deadline || $deadline < now()->toDateString()) throw ValidationException::withMessages(['designer_deadline'=>'Deadline revisi wajib diisi dan tidak boleh lewat.']);
+                $event=DB::table('sjr_multi_item_brief_review_events')->where('handoff_id',$handoff->id)->where('decision','CLARIFICATION')->orderByDesc('id')->first();
+                abort_unless($event,409,'Riwayat klarifikasi tidak ditemukan.');
+                $update['designer_deadline']=$deadline;
+                $fields=['item_name','dimensions','dimension_unit','quantity'];
+                $before=array_intersect_key((array)$item,array_flip($fields));
+                $after=array_replace($before,array_intersect_key($update,array_flip($fields)));
+                DB::table('sjr_clarification_design_requests')->insert([
+                    'item_id'=>$item->id,'handoff_id'=>$handoff->id,'event_id'=>$event->id,
+                    'production_note'=>$event->note,'marketing_note'=>$brief,'original_brief'=>$item->designer_brief,
+                    'designer_deadline'=>$deadline,'before_json'=>json_encode($before,JSON_THROW_ON_ERROR),'after_json'=>json_encode($after,JSON_THROW_ON_ERROR),'created_at'=>now(),
+                ]);
+            }
+            DB::table('sjr_job_items')->where('id',$item->id)->update($update);
+            DB::table('sjr_jobs')->where('id',$job)->update(['quantity'=>(string)DB::table('sjr_job_items')->where('sjr_job_id',$job)->sum('quantity'),'status'=>'MULTI_ITEM_PENDING','updated_at'=>now()]);
+            if ($data['design_revision']) \App\Services\SjrNotificationService::item('DESIGN_REVISION_REQUESTED','Revisi desain akibat klarifikasi Produksi.',(string)\Illuminate\Support\Str::uuid(),(int)$item->id,'designer');
+        },3);
+        return response()->json(['message'=>'Revisi tersimpan.']);
     }
 
     public function preview(Request $request, int $job, int $preview)

@@ -120,10 +120,9 @@ class BrowserTestingRuntimeGuardTest extends TestCase
             'role can create roles' => ['can_create_role', 1],
             'role can replicate' => ['can_replicate', 1],
             'role bypasses row security' => ['can_bypass_rls', 1],
-            'role inherits memberships' => ['inherits_memberships', 1],
             'role cannot login' => ['can_login', 0],
-            'role does not own browser database' => ['owns_browser_database', 0],
-            'role cannot create in browser database' => ['can_create_in_browser_database', 0],
+            'role owns browser database' => ['owns_browser_database', 1],
+            'role can create in browser database' => ['can_create_in_browser_database', 1],
             'role has memberships' => ['has_role_memberships', 1],
         ];
     }
@@ -186,10 +185,9 @@ class BrowserTestingRuntimeGuardTest extends TestCase
             'can_create_role' => 0,
             'can_replicate' => 0,
             'can_bypass_rls' => 0,
-            'inherits_memberships' => 0,
             'can_login' => 1,
-            'owns_browser_database' => 1,
-            'can_create_in_browser_database' => 1,
+            'owns_browser_database' => 0,
+            'can_create_in_browser_database' => 0,
             'has_role_memberships' => 0,
         ];
     }

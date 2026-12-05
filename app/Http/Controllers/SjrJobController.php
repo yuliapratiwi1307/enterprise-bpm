@@ -14,8 +14,7 @@ class SjrJobController extends Controller
     public function download(Request $request, int $job, int $attachment)
     {
         // SJR reference download: MARKETING owner or DESIGNER on designer-required jobs.
-        abort_unless(config('database.default') === 'pgsql' &&
-         config('database.connections.pgsql.database') === 'enterprise_bpm_browser', 403);
+        abort_unless(\App\Services\OperationalDatabaseGuard::allows(), 403, 'Koneksi database SJR tidak diizinkan.');
         $user = $request->user();
         abort_unless($user, 403);
         abort_unless(Schema::hasTable('sjr_jobs') && Schema::hasTable('sjr_attachments'), 503);
@@ -45,7 +44,7 @@ class SjrJobController extends Controller
 
     private function guard(Request $request, bool $readOnly = false): void
     {
-        abort_unless(config('database.connections.pgsql.database') === 'enterprise_bpm_browser' && config('database.default') === 'pgsql', 403, 'SJR hanya boleh menggunakan database pengujian.');
+        abort_unless(\App\Services\OperationalDatabaseGuard::allows(), 403, 'Koneksi database SJR tidak diizinkan.');
         abort_unless(Schema::hasTable('sjr_jobs') && Schema::hasTable('sjr_attachments') && Schema::hasColumn('sjr_attachments', 'attachment_note'), 503, 'Pembaruan kolom catatan lampiran SJR belum dijalankan.');
         $user = $request->user();
         abort_unless($user, 403);
@@ -66,7 +65,20 @@ class SjrJobController extends Controller
                 'AWAITING_DESIGNER', 'DESIGN_IN_PROGRESS', 'DESIGN_REVISION', 'DESIGN_REVIEW',
             ]);
         }
-        $jobs = $query->orderByDesc('id')->limit(200)->get()->map(fn($j) => [
+        $records = $query->orderByDesc('id')->limit(200)->get();
+        $finalCostJobs = collect();
+        if ($isMarketing && Schema::hasTable('sjr_final_costs')) {
+            $finalCostJobs = DB::table('sjr_multi_item_handoffs as h')
+                ->join('sjr_multi_item_technical_finalizations as f', 'f.handoff_id', '=', 'h.id')
+                ->join('sjr_final_costs as c', 'c.finalization_id', '=', 'f.id')
+                ->whereIn('h.sjr_job_id', $records->pluck('id'))
+                ->pluck('h.sjr_job_id')
+                ->flip();
+        }
+        $jobs = $records->map(fn($j) => [
+            'final_hpp_url' => $finalCostJobs->has($j->id)
+                ? route('sjr.marketing.hpp.show', ['jobNumber' => $j->job_number], false)
+                : null,
             'id' => $j->id, 'code' => $j->job_number, 'client' => $j->client_name, 'title' => $j->job_title, 'pic' => $j->client_pic, 'deadline' => $j->target_date, 'details' => $j->brief_details, 'qty' => $j->quantity, 'notes' => $j->notes, 'designer_brief' => $j->designer_brief, 'designer_deadline' => $j->designer_deadline, 'designer' => (bool) $j->requires_designer, 'multi_item' => in_array($j->status, ['MULTI_ITEM_PENDING', 'MULTI_ITEM_SENT'], true), 'status' => match ($j->status ?? '') {
                 'AWAITING_DESIGNER' => 'DESIGNER','DESIGN_IN_PROGRESS' => 'DESIGNER','DESIGN_REVIEW' => 'REVIEW','DESIGN_REVISION' => 'REVISION','DESIGN_APPROVED' => 'DESIGN_APPROVED','AWAITING_PRODUCTION' => 'PRODUCTION','MULTI_ITEM_PENDING' => 'MULTI_ITEM_PENDING','MULTI_ITEM_SENT' => 'MULTI_ITEM_SENT',default => ($j->requires_designer ? 'DESIGNER' : 'PRODUCTION')
             }, 'attachments' => DB::table('sjr_attachments')->where('sjr_job_id', $j->id)->orderBy('id')->get(['id', 'original_name as name', 'byte_size as size', 'attachment_note as note'])->toArray(), 'created_at' => $j->created_at,
@@ -117,6 +129,8 @@ class SjrJobController extends Controller
                     ]);
                 }
 
+                \App\Services\SjrNotificationService::emit('JOB_CREATED', 'Brief berhasil dikirim.', 'created', (int)$id, 'marketing');
+                \App\Services\SjrNotificationService::emit('JOB_AVAILABLE', 'Brief pekerjaan baru tersedia.', 'created', (int)$id, $data['designer'] === 'yes' ? 'designer' : 'production');
                 return $id;
             });
         } catch (\Throwable $e) {

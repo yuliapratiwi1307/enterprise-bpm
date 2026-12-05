@@ -78,7 +78,7 @@ Route::middleware('auth')
 
 // PROD-03 - Penyusunan Brief Marketing dan Design Request
 Route::middleware('auth')->prefix('production/marketing-briefs')->name('prod03.briefs.')->group(function () {
-    Route::get('/', [MarketingBriefController::class, 'index'])->name('index');
+    Route::get('/', fn() => redirect()->route('dashboard'))->name('index');
     Route::get('/from-client-brief/{clientBrief}/create', [MarketingBriefController::class, 'create'])->name('create');
     Route::post('/from-client-brief/{clientBrief}', [MarketingBriefController::class, 'store'])->name('store');
     Route::get('/{marketingBrief}', [MarketingBriefController::class, 'show'])->name('show');
@@ -108,13 +108,14 @@ Route::middleware('auth')->prefix('production/design-task-pool')->name('prod03.t
 });
 
 Route::middleware('auth')->prefix('production/notifications')->name('prod03.notifications.')->group(function () {
-    Route::get('/', [ProductionNotificationController::class, 'index'])->name('index');
+    Route::get('/', fn() => redirect()->route('dashboard'))->name('index');
+    Route::post('/read-all', [ProductionNotificationController::class, 'markAllRead'])->name('read-all');
     Route::post('/{notification}/read', [ProductionNotificationController::class, 'markRead'])->name('read');
 });
 
 // PROD-04 - Distribusi Brief Marketing
 Route::middleware('auth')->prefix('production/brief-distributions')->name('prod04.')->group(function () {
-    Route::get('/', [Prod04DistributionController::class, 'index'])->name('index');
+    Route::get('/', fn() => redirect()->route('dashboard'))->name('index');
     Route::get('/{version}', [Prod04DistributionController::class, 'show'])->name('show');
     Route::post('/{version}/retry', [Prod04DistributionController::class, 'retry'])->name('retry');
     Route::post('/{version}/acknowledge', [Prod04DistributionController::class, 'acknowledge'])->name('acknowledge');
@@ -150,7 +151,7 @@ Route::middleware('guest')->post('/login', function (Request $request) {
         'password' => ['required'],
     ]);
 
-    $key = Str::transliterate(Str::lower($credentials['email']).'|'.$request->ip());
+    $key = Str::transliterate(Str::lower($credentials['email']) . '|' . $request->ip());
 
     if (RateLimiter::tooManyAttempts($key, 5)) {
         $seconds = RateLimiter::availableIn($key);
@@ -313,6 +314,9 @@ Route::middleware('auth')->prefix('simple-jobs/api')->group(function () {
     Route::post('/marketing-items-v55/{item}/review', [SjrMarketingItemReviewController::class, 'decide'])->whereNumber('item');
 });
 
+Route::middleware('auth')->post('/simple-jobs/api/jobs-v52/{job}/clarification-item', [SjrMultiItemController::class, 'reviseQuantity'])->whereNumber('job');
+Route::middleware('auth')->post('/simple-jobs/api/jobs-v52/{job}/clarification-draft', [SjrMultiItemController::class, 'saveClarificationDraft'])->whereNumber('job');
+
 // SJR V5.6 — isolated full multi-item handoff (NOT PROD-02..09).
 Route::middleware('auth')->group(function () {
     Route::post('/simple-jobs/api/jobs-v56/{job}/handoff', [SjrMultiItemHandoffController::class, 'send'])->whereNumber('job');
@@ -328,11 +332,19 @@ Route::middleware('auth')->group(function () {
 Route::middleware('auth')->post('/sjr/production/multi-item/{jobNumber}/brief-review', [SjrMultiItemBriefReviewController::class, 'store'])->name('sjr.production.multi.brief.review');
 
 // SJR V5.8.2 — atomic project-wide READY_FOR_HPP (does NOT create HPP).
+Route::middleware('auth')->post('/sjr/production/multi-item/{jobNumber}/hpp/approve', [\App\Http\Controllers\SjrFinalCostController::class, 'store'])->name('sjr.production.hpp.approve');
+Route::middleware('auth')->get('/sjr/marketing/{jobNumber}/hpp', [\App\Http\Controllers\SjrFinalCostController::class, 'show'])->name('sjr.marketing.hpp.show');
+Route::middleware('auth')->prefix('/sjr/marketing/{jobNumber}/ph')->group(function () {
+    Route::get('/', [\App\Http\Controllers\SjrFinalCostController::class, 'draft'])->name('sjr.marketing.ph.draft');
+    Route::post('/', [\App\Http\Controllers\SjrFinalCostController::class, 'saveDraft'])->name('sjr.marketing.ph.save');
+    Route::get('/preview', [\App\Http\Controllers\SjrFinalCostController::class, 'previewDraft'])->name('sjr.marketing.ph.preview');
+});
 Route::middleware('auth')->post('/sjr/production/multi-item/{jobNumber}/technical/finalize', [SjrMultiItemTechnicalFinalizationController::class, 'store'])->name('sjr.production.multi.technical.finalize');
 
 // SJR V5.7.2 — save per-item technical draft (not HPP).
 Route::middleware('auth')->post('/sjr/production/multi-item/{jobNumber}/technical/{itemId}/draft', [SjrMultiItemTechnicalDraftController::class, 'save'])->whereNumber('itemId')->name('sjr.production.multi.technical.save');
-    Route::middleware('auth')->get('/sjr/production/multi-item/{jobNumber}/technical/{itemId}/materials/{materialIndex}/attachments/{attachmentIndex}', [SjrMultiItemTechnicalDraftController::class, 'downloadMaterialAttachment'])->whereNumber('itemId')->whereNumber('materialIndex')->whereNumber('attachmentIndex')->name('sjr.production.multi.material.attachment');
+Route::middleware('auth')->get('/sjr/production/multi-item/{jobNumber}/technical/{itemId}/notes/{attachmentId}', [SjrMultiItemTechnicalDraftController::class, 'noteAttachment'])->whereNumber('itemId')->whereUuid('attachmentId')->name('sjr.production.multi.notes.attachment');
+Route::middleware('auth')->get('/sjr/production/multi-item/{jobNumber}/technical/{itemId}/materials/{materialIndex}/attachments/{attachmentIndex}', [SjrMultiItemTechnicalDraftController::class, 'downloadMaterialAttachment'])->whereNumber('itemId')->whereNumber('materialIndex')->whereNumber('attachmentIndex')->name('sjr.production.multi.material.attachment');
 
 // MM-05 Material Selection for SJR Technical Preparation
 Route::middleware('auth')->post('/sjr/production/{jobNumber}/mm05/store', [SjrProductionTechnicalController::class, 'storeMm05'])
@@ -356,7 +368,7 @@ Route::middleware('auth')->group(function () {
     });
 
     Route::prefix('material-master/supplier-quotes')->name('mm05.quotes.')->group(function () {
-        Route::get('/', fn () => redirect()->route('mm05.prices.index'))->name('index');
+        Route::get('/', fn() => redirect()->route('mm05.prices.index'))->name('index');
         Route::post('/', [MmSupplierQuoteController::class, 'store'])->name('store');
         Route::put('/{quote}', [MmSupplierQuoteController::class, 'update'])->whereNumber('quote')->name('update');
         Route::post('/{quote}/approve', [MmSupplierQuoteController::class, 'approve'])->whereNumber('quote')->name('approve');
@@ -437,5 +449,24 @@ Route::middleware('auth')->group(function () {
         Route::post('/direct', [MmMaterialPriceController::class, 'storeDirect'])->name('direct.store');
         Route::post('/', [MmMaterialPriceController::class, 'store'])->name('store');
     });
-
 });
+
+// SJR_SMART_BELL_V1
+Route::middleware("auth")->group(function () {
+    Route::get("/sjr/smart-bell/status", [\App\Http\Controllers\SjrSmartBellController::class, "status"]);
+    Route::post("/sjr/smart-bell/opened", [\App\Http\Controllers\SjrSmartBellController::class, "opened"]);
+});
+
+// SJR_PROCUREMENT_VERIFICATION_V3
+Route::post('/sjr/procurement/finalizations/{finalization}/materials/{row}', [\App\Http\Controllers\SjrProcurementHandoverController::class, 'save'])->middleware('auth')->whereNumber('finalization')->whereNumber('row')->name('sjr.procurement.verification.save');
+Route::post('/sjr/procurement/finalizations/{finalization}/items/{item}/send', [\App\Http\Controllers\SjrProcurementHandoverController::class, 'sendItem'])
+    ->middleware('auth')->whereNumber(['finalization', 'item'])->name('sjr.procurement.item.send');
+Route::post('/sjr/procurement/finalizations/{finalization}/items/{item}/processes/{process}', [\App\Http\Controllers\SjrProcurementHandoverController::class, 'saveProcess'])
+    ->middleware('auth')->whereNumber(['finalization', 'item', 'process'])->name('sjr.procurement.process.save');
+
+// SJR_ALTERNATIVE_MATERIAL_V1 — proposal and per-material Production decision, independent of original snapshot.
+Route::middleware('auth')->post('/sjr/procurement/finalizations/{finalization}/materials/{row}/alternative', [\App\Http\Controllers\SjrProcurementHandoverController::class, 'propose'])
+    ->whereNumber('finalization')->whereNumber('row')->name('sjr.procurement.alternative.propose');
+
+Route::middleware('auth')->post('/sjr/production/alternative-material-proposals/{proposal}/decision', [\App\Http\Controllers\SjrMultiItemHandoffController::class, 'decideAlternative'])
+    ->whereNumber('proposal')->name('sjr.production.alternative.decision');

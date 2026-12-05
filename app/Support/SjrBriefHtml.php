@@ -2,103 +2,203 @@
 
 namespace App\Support;
 
-/** Restricted HTML fragment renderer for Marketing SJR briefs.
- * HTML is rebuilt from an allowlist. All user attributes are discarded except
- * validated http(s) href and a strictly validated solid text color.
- */
 final class SjrBriefHtml
 {
+    private const ALLOWED = [
+        'p', 'div', 'br', 'strong', 'b', 'em', 'i', 'u',
+        'ul', 'ol', 'li', 'h3', 'blockquote', 'pre',
+        'code', 'a', 'span', 'font', 's', 'strike',
+    ];
+
+    private const DROP_WITH_CONTENT = [
+        'script', 'style', 'iframe', 'object', 'svg',
+        'math', 'template', 'noscript', 'form',
+        'input', 'button', 'textarea', 'select',
+    ];
+
     public static function clean(string $html): string
     {
-        $html = preg_replace('~<(script|style|iframe|object|svg|math|template|noscript)\b[^>]*>.*?</\1\s*>~is', '', $html) ?? '';
-        $tokens = preg_split('~(<[^>]*>)~s', $html, -1, PREG_SPLIT_DELIM_CAPTURE);
-        $allowed = ['p', 'div', 'br', 'strong', 'b', 'em', 'i', 'u', 'ul', 'ol', 'li', 'h3', 'blockquote', 'pre', 'code', 'a', 'span', 'font', 's', 'strike'];
-        $out = '';
-        $stack = [];
-        foreach ($tokens ?: [] as $token) {
-            if ($token === '') {
-                continue;
-            }
-            if ($token[0] !== '<') {
-                $out .= htmlspecialchars(html_entity_decode($token, ENT_QUOTES | ENT_HTML5, 'UTF-8'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-
-                continue;
-            }
-            if (! preg_match('~^<\s*(/?)\s*([a-z][a-z0-9]*)\b([^>]*)>\s*$~is', $token, $m)) {
-                continue;
-            }
-            $tag = strtolower($m[2]);
-            if (! in_array($tag, $allowed, true)) {
-                continue;
-            }
-            if ($m[1] === '/') {
-                if ($tag !== 'br') {
-                    for ($k = count($stack) - 1; $k >= 0; $k--) {
-                        if ($stack[$k][0] !== $tag) {
-                            continue;
-                        }
-                        while (count($stack) > $k) {
-                            $out .= '</'.array_pop($stack)[1].'>';
-                        }
-                        break;
-                    }
-                }
-
-                continue;
-            }
-            if ($tag === 'br') {
-                $out .= '<br>';
-
-                continue;
-            }
-            $attributes = $m[3];
-            if ($tag === 'a') {
-                $url = self::attribute($attributes, 'href');
-                if ($url !== null && preg_match('~^https?://[^\s<>"\x00-\x1f]+$~i', $url) && strlen($url) <= 2048) {
-                    $out .= '<a href="'.htmlspecialchars($url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'" target="_blank" rel="noopener noreferrer">';
-                    $stack[] = ['a', 'a'];
-                } else {
-                    $out .= '<span>';
-                    $stack[] = ['a', 'span']; // invalid links are never anchors
-                }
-
-                continue;
-            }
-            if ($tag === 'span' || $tag === 'font') {
-                $color = self::attribute($attributes, 'color');
-                $style = self::attribute($attributes, 'style') ?? '';
-                if (preg_match('~(?:^|;)\s*color\s*:\s*(#[0-9a-f]{3,8}|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\))~i', $style, $c)) {
-                    $color = $c[1];
-                }
-                if ($color !== null && preg_match('~^#[a-f0-9]{3}([a-f0-9]{3})?$~i', $color)) {
-                    $out .= '<span style="color:'.strtolower($color).'">';
-                } elseif ($color !== null && preg_match('~^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$~i', $color, $c) && max((int) $c[1], (int) $c[2], (int) $c[3]) <= 255) {
-                    $out .= '<span style="color:rgb('.(int) $c[1].','.(int) $c[2].','.(int) $c[3].')">';
-                } else {
-                    $out .= '<span>';
-                }
-                $stack[] = [$tag, 'span'];
-
-                continue;
-            }
-            $out .= '<'.$tag.'>';
-            $stack[] = [$tag, $tag];
-        }
-        while ($stack) {
-            $out .= '</'.array_pop($stack)[1].'>';
+        if ($html === '') {
+            return '';
         }
 
-        // Normalize invalid mismatched user nesting in browsers' HTML parser when rendered;
-        // only whitelisted tags, safe text, URL and color ever leave this method.
-        return $out;
+        if (!class_exists(\DOMDocument::class)) {
+            throw new \RuntimeException(
+                'DOMDocument extension is required.'
+            );
+        }
+
+        $previous = libxml_use_internal_errors(true);
+
+        try {
+            $dom = new \DOMDocument('1.0', 'UTF-8');
+            $dom->preserveWhiteSpace = true;
+
+            $source = '<!DOCTYPE html><html><head>'
+                . '<meta charset="UTF-8"></head><body>'
+                . '<div id="sjr-brief-root">'
+                . $html
+                . '</div></body></html>';
+
+            $loaded = $dom->loadHTML(
+                $source,
+                LIBXML_NONET |
+                LIBXML_NOERROR |
+                LIBXML_NOWARNING |
+                LIBXML_COMPACT
+            );
+
+            if (!$loaded) {
+                return htmlspecialchars(
+                    $html,
+                    ENT_QUOTES | ENT_SUBSTITUTE,
+                    'UTF-8'
+                );
+            }
+
+            $xpath = new \DOMXPath($dom);
+            $roots = $xpath->query(
+                '//*[@id="sjr-brief-root"]'
+            );
+
+            $root = ($roots && $roots->length)
+                ? $roots->item(0)
+                : null;
+
+            if (!$root instanceof \DOMElement) {
+                return '';
+            }
+
+            $output = '';
+
+            foreach (iterator_to_array($root->childNodes) as $child) {
+                $output .= self::renderNode($child);
+            }
+
+            return $output;
+
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
+        }
     }
 
-    private static function attribute(string $raw, string $name): ?string
+    private static function renderNode(\DOMNode $node): string
     {
-        if (! preg_match('~(?:^|\s)'.preg_quote($name, '~').'\s*=\s*(?:"([^"]*)"|\x27([^\x27]*)\x27|([^\s>]+))~i', $raw, $m)) {
-            return null;
+        if ($node instanceof \DOMText) {
+            return htmlspecialchars(
+                $node->nodeValue ?? '',
+                ENT_QUOTES | ENT_SUBSTITUTE,
+                'UTF-8'
+            );
         }
 
-        return trim(html_entity_decode($m[1] !== '' ? $m[1] : (($m[2] ?? '') !== '' ? $m[2] : ($m[3] ?? '')), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        if (!$node instanceof \DOMElement) {
+            return '';
+        }
+
+        $tag = strtolower($node->tagName);
+
+        if (in_array($tag, self::DROP_WITH_CONTENT, true)) {
+            return '';
+        }
+
+        if (!in_array($tag, self::ALLOWED, true)) {
+            return self::renderChildren($node);
+        }
+
+        if ($tag === 'br') {
+            return '<br>';
+        }
+
+        $outputTag = $tag;
+        $attributes = '';
+
+        if ($tag === 'a') {
+            $url = trim($node->getAttribute('href'));
+
+            if (
+                strlen($url) <= 2048 &&
+                preg_match(
+                    '~^https?://[^\s<>"\x00-\x1f]+$~i',
+                    $url
+                )
+            ) {
+                $attributes =
+                    ' href="' .
+                    htmlspecialchars(
+                        $url,
+                        ENT_QUOTES | ENT_SUBSTITUTE,
+                        'UTF-8'
+                    ) .
+                    '" target="_blank" rel="noopener noreferrer"';
+            } else {
+                $outputTag = 'span';
+            }
+        }
+
+        if ($tag === 'span' || $tag === 'font') {
+            $color = self::safeColor($node);
+            $outputTag = 'span';
+
+            if ($color !== null) {
+                $attributes = ' style="color:' .
+                    htmlspecialchars($color, ENT_QUOTES, 'UTF-8') .
+                    '"';
+            }
+        }
+
+        return '<' . $outputTag . $attributes . '>'
+            . self::renderChildren($node)
+            . '</' . $outputTag . '>';
+    }
+
+    private static function renderChildren(\DOMNode $node): string
+    {
+        $output = '';
+
+        foreach (iterator_to_array($node->childNodes) as $child) {
+            $output .= self::renderNode($child);
+        }
+
+        return $output;
+    }
+
+    private static function safeColor(\DOMElement $node): ?string
+    {
+        $color = trim($node->getAttribute('color'));
+        $style = $node->getAttribute('style');
+
+        if (preg_match(
+            '~(?:^|;)\s*color\s*:\s*'
+            . '(#[0-9a-f]{3}(?:[0-9a-f]{3})?'
+            . '|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\))~i',
+            $style,
+            $match
+        )) {
+            $color = $match[1];
+        }
+
+        if (preg_match('~^#[0-9a-f]{3}(?:[0-9a-f]{3})?$~i', $color)) {
+            return strtolower($color);
+        }
+
+        if (preg_match(
+            '~^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$~i',
+            $color,
+            $match
+        )) {
+            $rgb = [
+                (int) $match[1],
+                (int) $match[2],
+                (int) $match[3],
+            ];
+
+            if (max($rgb) <= 255) {
+                return 'rgb(' . implode(',', $rgb) . ')';
+            }
+        }
+
+        return null;
     }
 }

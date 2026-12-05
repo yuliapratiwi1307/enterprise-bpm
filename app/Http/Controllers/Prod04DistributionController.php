@@ -12,38 +12,6 @@ use Illuminate\Http\Request;
 
 class Prod04DistributionController extends Controller
 {
-    public function index(Request $request, BpmRoleAuthorization $roles): View
-    {
-        $user = $request->user();
-        abort_unless(
-            $roles->has($user, 'MARKETING')
-            || $roles->has($user, 'ASST_MANAGER_PRODUKSI')
-            || $roles->has($user, 'ADMIN_PRODUKSI')
-            || $roles->has($user, 'ADMIN_BPM'),
-            403,
-        );
-
-        $versions = Prod04BriefVersion::query()
-            ->with(['marketingBrief.clientBrief', 'recipients.user', 'acknowledgement'])
-            ->where(function ($query) use ($user, $roles): void {
-                if ($roles->has($user, 'MARKETING')) {
-                    $query->whereHas('marketingBrief', fn ($brief) => $brief->where('marketing_user_id', $user->id));
-                }
-
-                if ($roles->has($user, 'ASST_MANAGER_PRODUKSI') || $roles->has($user, 'ADMIN_PRODUKSI')) {
-                    $query->orWhereHas('recipients', fn ($recipient) => $recipient->where('user_id', $user->id));
-                }
-
-                if ($roles->has($user, 'ADMIN_BPM')) {
-                    $query->orWhere('distribution_status', 'DELIVERY_FAILED');
-                }
-            })
-            ->latest('id')
-            ->paginate(15);
-
-        return view('prod04.index', compact('versions'));
-    }
-
     public function submit(
         Request $request,
         MarketingBrief $marketingBrief,

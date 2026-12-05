@@ -18,7 +18,7 @@ class SjrDesignerItemResultController extends Controller
         bool $designerOnly = false,
         bool $allowHandedOff = false,
     ): array {
-        abort_unless(config('database.default') === 'pgsql' && DB::connection()->getDatabaseName() === 'enterprise_bpm_browser', 403);
+        abort_unless(\App\Services\OperationalDatabaseGuard::allows(), 403, 'Koneksi database SJR tidak diizinkan.');
         abort_unless($request->user(), 403);
         abort_unless(Schema::hasTable('sjr_item_design_submissions') && Schema::hasTable('sjr_item_design_files'), 503, 'Jalankan migrasi SJR V5.5 Tahap 2 terlebih dahulu.');
         $isDesigner = $request->user()->roles()->where('code', 'DESIGNER')->exists();
@@ -155,6 +155,8 @@ class SjrDesignerItemResultController extends Controller
                         ->update(['design_state' => 'DRAFT', 'updated_at' => $now]);
                 }
 
+                if ($data['action'] === 'submit') \App\Services\SjrNotificationService::item('DESIGN_SUBMITTED', 'Hasil desain versi '.$version.' siap direview.', (string)$id, $item, 'marketing');
+                elseif ($state !== 'DRAFT') \App\Services\SjrNotificationService::item('DESIGN_STARTED', 'Designer mulai mengerjakan item.', (string)$id, $item, 'marketing');
                 return ['item_id' => $item, 'version' => $version, 'state' => $data['action'] === 'submit' ? 'IN_REVIEW' : 'DRAFT'];
             }, 3);
         } catch (\Throwable $e) {

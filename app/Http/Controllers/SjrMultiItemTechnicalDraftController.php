@@ -13,7 +13,7 @@ class SjrMultiItemTechnicalDraftController extends Controller
 {
     public function save(Request $request, string $jobNumber, int $itemId)
     {
-        abort_unless(config('database.default') === 'pgsql' && (DB::connection()->getDatabaseName() === 'enterprise_bpm_browser' || (app()->environment('testing') && DB::connection()->getDatabaseName() === 'enterprise_bpm_test')), 403, 'Hanya database pengujian SJR.');
+        abort_unless(\App\Services\OperationalDatabaseGuard::allows(), 403, 'Koneksi database SJR tidak diizinkan.');
         abort_unless(Schema::hasTable('sjr_multi_item_technical_drafts') && Schema::hasTable('sjr_multi_item_brief_reviews'), 503, 'Migrasi V5.7.2 belum dijalankan.');
         abort_unless($request->user() && $request->user()->roles()->whereIn('code', ['ASST_MANAGER_PRODUKSI', 'ASSISTANT_MANAGER_PRODUKSI'])->exists(), 403, 'Hanya Asst. Manager Produksi dapat menyimpan draft teknis.');
         $input = $request->validate([
@@ -43,13 +43,21 @@ class SjrMultiItemTechnicalDraftController extends Controller
             'materials.*.cut_settings.join_mode' => ['nullable', 'in:cut,join'], // MM05_JOIN_MANUAL_V1
             'materials.*.cut_layout_json' => ['nullable', 'string', 'max:500000'],
             'materials.*.quantity' => ['nullable', 'numeric', 'gt:0', 'max:999999999'],
+            'no_process_required' => ['nullable', 'boolean'],
             'processes' => ['nullable', 'array', 'max:30'],
             'processes.*.name' => ['nullable', 'string', 'max:180'],
             'processes.*.spec' => ['nullable', 'string', 'max:500'],
             'processes.*.unit' => ['nullable', 'string', 'max:50'],
             'processes.*.quantity' => ['nullable', 'numeric', 'gt:0', 'max:999999999'],
             'processes.*.unit_price' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
+            'processes.*.work_type' => ['nullable', 'in:internal,external'],
             'instructions' => ['nullable', 'string', 'max:10000'],
+            'notes_format' => ['nullable', 'in:plain,html'],
+            'notes_present' => ['nullable', 'in:1'],
+            'notes_remove' => ['nullable','array','max:5'],
+            'notes_remove.*' => ['uuid','distinct'],
+            'notes_files' => ['nullable','array','max:5'],
+            'notes_files.*' => ['file','max:20480','mimes:pdf,jpg,jpeg,png,webp,doc,docx,xls,xlsx'],
             'leadtime_days' => ['nullable', 'integer', 'min:1', 'max:3650'],
             'leadtime_note' => ['nullable', 'string', 'max:3000'],
         ]);
@@ -242,6 +250,8 @@ class SjrMultiItemTechnicalDraftController extends Controller
                     }
                 }
                 if ($withPricing) {
+                    // SJR_PROCESS_WORKSPACE_V1
+                    $entry['work_type'] = $row['work_type'] ?? null;
                     $price = $row['unit_price'] ?? null;
                     $entry['unit_price'] = ($price === null || $price === '') ? null : (float) $price;
                 }
@@ -250,7 +260,10 @@ class SjrMultiItemTechnicalDraftController extends Controller
 
             return $out;
         };
-        DB::transaction(function()use($request, $jobNumber, $itemId, $input, $normalize) {
+        $newNotePaths = [];
+        $committedNotePaths = [];
+        try {
+        DB::transaction(function()use($request, $jobNumber, $itemId, $input, $normalize, &$newNotePaths, &$committedNotePaths) {
             $handoff = DB::table('sjr_multi_item_handoffs as h')
                 ->join('sjr_jobs as j', 'j.id', '=', 'h.sjr_job_id')
                 ->where('j.job_number', $jobNumber)
@@ -258,7 +271,7 @@ class SjrMultiItemTechnicalDraftController extends Controller
             abort_unless($handoff, 404);
             abort_unless(Schema::hasTable('sjr_multi_item_technical_finalizations'), 503, 'Migrasi finalisasi SJR V5.8.2 belum dijalankan.');
             if (DB::table('sjr_multi_item_technical_finalizations')->where('handoff_id', $handoff->id)->exists()) {
-                throw ValidationException::withMessages(['materials' => 'Persiapan teknis READY_FOR_HPP sudah terkunci, perubahan draft ditolak.']);
+                throw ValidationException::withMessages(['materials' => 'Persiapan teknis sudah terkunci, perubahan draft ditolak.']);
             }
             $item = DB::table('sjr_job_items')->where('id', $itemId)->where('sjr_job_id', $handoff->job_id)->first();
             abort_unless($item, 404);
@@ -292,6 +305,8 @@ class SjrMultiItemTechnicalDraftController extends Controller
             $materialsInput = $input['materials'] ?? [];
             $materials = $normalize(app(\App\Services\MmSjrMaterialCatalog::class)->apply($materialsInput));
             $processes = $normalize($input['processes'] ?? [], true);
+            $noProcess = (bool)($input['no_process_required'] ?? false);
+            if ($noProcess && count($processes)) throw ValidationException::withMessages(['processes'=>'Hapus proses yang tidak diperlukan atau batalkan pilihan tanpa Proses/Jasa.']);
             // Validate all material rows before writing any files.
             foreach ($materialsInput as $idx => $materialRow) {
                 $uploaded = $request->file("materials.$idx.attachments", []);
@@ -318,33 +333,111 @@ class SjrMultiItemTechnicalDraftController extends Controller
                     $materials[$rowPosition]['attachments'][] = $metadata;
                 }
             }
+            // SJR_NOTES_V1: metadata is taken only from the current saved draft.
+            $notes = [];
+            if (Schema::hasColumn('sjr_multi_item_technical_drafts', 'instructions_html')) {
+                $notes = ['instructions_html' => $existing->instructions_html ?? null,
+                    'notes_attachments_json' => $existing->notes_attachments_json ?? null];
+                if (($input['notes_format'] ?? '') === 'html') {
+                    $html = \App\Support\SjrBriefHtml::clean((string) ($input['instructions'] ?? ''));
+                    $plain = trim(html_entity_decode(strip_tags(preg_replace('~</(?:p|div|li|h3|blockquote|pre)>|<br\s*/?>~i', "\n", $html)), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+                    $plain = trim(str_replace("\u{00a0}", ' ', $plain));
+                    $notes['instructions_html'] = $plain === '' ? null : $html;
+                    $input['instructions'] = $plain;
+                } elseif (trim((string) ($input['instructions'] ?? '')) !== trim((string) ($existing->instructions ?? ''))) {
+                    $notes['instructions_html'] = null;
+                }
+                if (array_key_exists('notes_present', $input)) {
+                    $saved = json_decode($existing->notes_attachments_json ?? '[]', true) ?: [];
+                    $remove = $input['notes_remove'] ?? [];
+                    $known = array_column($saved, 'id');
+                    foreach ($remove as $id) {
+                        if (!in_array($id, $known, true)) throw ValidationException::withMessages(['notes_files' => 'Daftar lampiran berubah. Muat ulang halaman.']);
+                    }
+                    $kept = array_values(array_filter($saved, fn($a) => !in_array($a['id'], $remove, true)));
+                    $uploads = $request->file('notes_files', []);
+                    if (count($kept) + count($uploads) > 5) throw ValidationException::withMessages(['notes_files' => 'Maksimal 5 lampiran teknis per item.']);
+                    if (array_sum(array_column($kept, 'size')) + array_sum(array_map(fn($f) => $f->getSize(), $uploads)) > 50 * 1024 * 1024) throw ValidationException::withMessages(['notes_files' => 'Total lampiran teknis maksimal 50 MB.']);
+                    foreach ($uploads as $file) {
+                        $id = (string) \Illuminate\Support\Str::uuid();
+                        $path = $file->storeAs("sjr/technical-notes/{$handoff->id}/{$itemId}", $id, 'local');
+                        if (!$path) throw ValidationException::withMessages(['notes_files' => 'Gagal menyimpan lampiran teknis.']);
+                        $newNotePaths[] = $path;
+                        $kept[] = ['id' => $id, 'path' => $path, 'original_name' => basename($file->getClientOriginalName()), 'mime_type' => $file->getMimeType(), 'size' => $file->getSize()];
+                    }
+                    $notes['notes_attachments_json'] = json_encode($kept, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+                }
+            } elseif (isset($input['notes_present'])) {
+                abort(503, 'Jalankan migrasi Catatan Teknis terlebih dahulu.');
+            }
+            $committedNotePaths = array_column(json_decode($notes['notes_attachments_json'] ?? '[]', true) ?: [], 'path');
             $now = now();
             DB::table('sjr_multi_item_technical_drafts')->updateOrInsert(
                 ['handoff_id' => $handoff->id, 'sjr_job_item_id' => $itemId],
                 ['materials_json' => json_encode($materials, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
                     'processes_json' => json_encode($processes, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+                    'no_process_required' => $noProcess,
                     'instructions' => trim((string) ($input['instructions'] ?? '')),
                     'leadtime_days' => array_key_exists('leadtime_days', $input) ? (($input['leadtime_days'] ?? '') === '' ? null : (int) $input['leadtime_days']) : $existing?->leadtime_days,
                     'leadtime_note' => array_key_exists('leadtime_note', $input) ? trim((string) ($input['leadtime_note'] ?? '')) : $existing?->leadtime_note,
                     'saved_by' => $request->user()->id, 'saved_at' => $now, 'updated_at' => $now,
-                    'created_at' => $existing?->created_at ?? $now]
+                    'created_at' => $existing?->created_at ?? $now] + $notes
             );
+            if (!$existing) \App\Services\SjrNotificationService::emit('TECHNICAL_STARTED', 'Persiapan teknis item dimulai.', (string)$itemId, $jobNumber, 'marketing', $itemId);
         }, 3);
+        } catch (\Throwable $e) {
+            Storage::disk('local')->delete($newNotePaths);
+            throw $e;
+        }
+        Storage::disk('local')->delete(array_values(array_diff($newNotePaths, $committedNotePaths)));
 
-        return redirect()->route('sjr.production.multi.show', $jobNumber)
-            ->with('sjr_technical_success', 'Draft teknis item berhasil disimpan. Buka kembali item untuk memeriksa data.')
+        $destination = $request->input('_sjr_draft_origin') === 'dashboard'
+            ? redirect()->route('dashboard', ['production_job' => $jobNumber])
+            : redirect()->route('sjr.production.multi.show', $jobNumber);
+
+        return $destination
+            ->with('sjr_technical_success', 'Draft teknis item berhasil disimpan.')
             ->with('sjr_technical_item', $itemId);
     }
-    public function downloadMaterialAttachment(Request $request, string $jobNumber, int $itemId, int $materialIndex, int $attachmentIndex)
+    public function noteAttachment(Request $request, string $jobNumber, int $itemId, string $attachmentId)
     {
-        abort_unless(config('database.default') === 'pgsql' && (DB::connection()->getDatabaseName() === 'enterprise_bpm_browser' || (app()->environment('testing') && DB::connection()->getDatabaseName() === 'enterprise_bpm_test')), 403);
+        abort_unless(\App\Services\OperationalDatabaseGuard::allows(), 403);
         abort_unless($request->user() && $request->user()->roles()->whereIn('code', ['PRODUCTION','PRODUCTION_ADMIN','PRODUCTION_MANAGER','ADMIN_PRODUKSI','MANAGER_PRODUKSI','ASST_MANAGER_PRODUKSI','ASSISTANT_MANAGER_PRODUKSI','PRODUKSI'])->exists(), 403);
         $draft = DB::table('sjr_multi_item_technical_drafts as d')
             ->join('sjr_multi_item_handoffs as h', 'h.id', '=', 'd.handoff_id')
             ->join('sjr_jobs as j', 'j.id', '=', 'h.sjr_job_id')
             ->join('sjr_job_items as i', 'i.id', '=', 'd.sjr_job_item_id')
             ->where('j.job_number', $jobNumber)->whereColumn('i.sjr_job_id', 'j.id')
-            ->where('d.sjr_job_item_id', $itemId)->select('d.materials_json')->first();
+            ->where('d.sjr_job_item_id', $itemId)->select('d.handoff_id','d.notes_attachments_json')->first();
+        abort_unless($draft, 404);
+        $attachment = collect(json_decode($draft->notes_attachments_json ?? '[]', true) ?: [])->firstWhere('id', $attachmentId);
+        $path = "sjr/technical-notes/{$draft->handoff_id}/{$itemId}/{$attachmentId}";
+        abort_unless($attachment && ($attachment['path'] ?? null) === $path && Storage::disk('local')->exists($path), 404);
+        $headers = ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff'];
+        $mime = $attachment['mime_type'] ?? '';
+        if ($request->boolean('preview') && in_array($mime, ['image/jpeg','image/png','image/webp'], true)) {
+            return Storage::disk('local')->response($path, null, $headers + ['Content-Type' => $mime], 'inline');
+        }
+        return Storage::disk('local')->download($path, basename($attachment['original_name'] ?? 'lampiran'), $headers);
+    }
+
+    public function downloadMaterialAttachment(Request $request, string $jobNumber, int $itemId, int $materialIndex, int $attachmentIndex)
+    {
+        abort_unless(\App\Services\OperationalDatabaseGuard::allows(), 403, 'Koneksi database SJR tidak diizinkan.');
+        abort_unless($request->user() && $request->user()->roles()->whereIn('code', ['PRODUCTION','PRODUCTION_ADMIN','PRODUCTION_MANAGER','ADMIN_PRODUKSI','MANAGER_PRODUKSI','ASST_MANAGER_PRODUKSI','ASSISTANT_MANAGER_PRODUKSI','PRODUKSI','PROCUREMENT'])->exists(), 403);
+        $draft = DB::table('sjr_multi_item_technical_drafts as d')
+            ->join('sjr_multi_item_handoffs as h', 'h.id', '=', 'd.handoff_id')
+            ->join('sjr_jobs as j', 'j.id', '=', 'h.sjr_job_id')
+            ->join('sjr_job_items as i', 'i.id', '=', 'd.sjr_job_item_id')
+            ->where('j.job_number', $jobNumber)->whereColumn('i.sjr_job_id', 'j.id')
+            ->where('d.sjr_job_item_id', $itemId)
+            ->whereExists(function ($q) {
+                $q->selectRaw('1')
+                    ->from('sjr_multi_item_technical_finalizations as f')
+                    ->whereColumn('f.handoff_id', 'd.handoff_id')
+                    ->where('f.state', 'PENDING_PROCUREMENT');
+            })
+            ->select('d.materials_json')->first();
         abort_unless($draft, 404);
         $rows = json_decode($draft->materials_json, true) ?: [];
         $attachment = $rows[$materialIndex]['attachments'][$attachmentIndex] ?? null;
